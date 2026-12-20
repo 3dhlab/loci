@@ -1490,7 +1490,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
    limitations under the License.
 ```
 
-## @isaacs/nonrecursive-glob-match 1.0.3 | LICENSE.md
+## @isaacs/nonrecursive-glob-match 1.1.9 | LICENSE.md
 
 ```text
 # Blue Oak Model License
@@ -5479,7 +5479,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## cross-spawn 7.0.6 | LICENSE
+## cross-spawn 7.1.2 | LICENSE
 
 ```text
 The MIT License (MIT)
@@ -5505,7 +5505,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## cross-spawn 7.0.6 | license
+## cross-spawn 7.1.2 | license
 
 ```text
 The MIT License (MIT)
@@ -6017,7 +6017,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## glob 14.0.2 | LICENSE.md
+## glob 14.0.9 | LICENSE.md
 
 ```text
 All packages under `src/` are licensed according to the terms in
@@ -6085,7 +6085,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 ```
 
-## glob 14.0.2 | license.md
+## glob 14.0.9 | license.md
 
 ```text
 All packages under `src/` are licensed according to the terms in
@@ -6846,7 +6846,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## minimatch 11.0.1 | LICENSE.md
+## minimatch 11.0.19 | LICENSE.md
 
 ```text
 # Blue Oak Model License
@@ -6906,7 +6906,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim._**
 ```
 
-## minimatch 11.0.1 | license.md
+## minimatch 11.0.19 | license.md
 
 ```text
 # Blue Oak Model License
@@ -11012,7 +11012,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## semver 6.3.1 | LICENSE
+## semver 6.3.2 | LICENSE
 
 ```text
 The ISC License
@@ -11032,7 +11032,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-## semver 6.3.1 | license
+## semver 6.3.2 | license
 
 ```text
 The ISC License
@@ -11854,7 +11854,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## vite 6.4.5 | LICENSE.md
+## vite 6.4.6 | LICENSE.md
 
 ```text
 # Vite core license
@@ -14265,7 +14265,7 @@ Repository: git+https://github.com/websockets/ws.git
 > CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## vite 6.4.5 | license.md
+## vite 6.4.6 | license.md
 
 ```text
 # Vite core license

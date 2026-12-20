@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.2
+
+- Updated the web dependency lockfile to cross-spawn 7.1.2, glob 14.0.9, minimatch 11.0.19 and semver 6.3.2 to address dependency advisories. Updated the supporting matcher and synchronized the dependency notices.
+- Included the Vite 6.4.6 development server fix from [PR #21](https://github.com/3dhlab/loci/pull/21).
+- Simplified the repository layout in [PR #20](https://github.com/3dhlab/loci/pull/20). The [demo guide](demo.md) and [licensing records](licensing/README.md) are under docs. Scripts that enable the optional [authoring console](demo-authoring.md) should use `scripts/demo/compose.authoring.yml` in place of `docker-compose.authoring.yml`.
+
+To upgrade from v0.3.1, preserve your environment file and data volumes, back up the database and media, and follow the [upgrade guide](demo.md#upgrade-an-existing-installation) to rebuild the web and API images. No schema migration or data refresh is required.
+
 ## v0.3.1
 
 - Updated Pillow to 13.0.0 and FastEmbed to 0.9.1 for the [TIFF/EXIF](https://github.com/python-pillow/Pillow/security/advisories/GHSA-wqgw-9xfh-qf2g) and [bundled OpenJPEG](https://github.com/python-pillow/Pillow/security/advisories/GHSA-78g4-xqwv-q3g8) advisories. Updated the dependency notices and added generated image compatibility tests. Unlock Digital contributed the patch in [PR #18](https://github.com/3dhlab/loci/pull/18).

@@ -198,7 +198,7 @@
     },
     {
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.0.3",
+      "version": "1.1.9",
       "license": "BlueOak-1.0.0",
       "licenseFiles": [
         "LICENSE.md"
@@ -720,7 +720,7 @@
     },
     {
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "license": "MIT",
       "licenseFiles": [
         "LICENSE",
@@ -843,7 +843,7 @@
     },
     {
       "name": "glob",
-      "version": "14.0.2",
+      "version": "14.0.9",
       "license": "BlueOak-1.0.0",
       "licenseFiles": [
         "LICENSE.md",
@@ -1013,7 +1013,7 @@
     },
     {
       "name": "minimatch",
-      "version": "11.0.1",
+      "version": "11.0.19",
       "license": "BlueOak-1.0.0",
       "licenseFiles": [
         "LICENSE.md",
@@ -1303,7 +1303,7 @@
     },
     {
       "name": "semver",
-      "version": "6.3.1",
+      "version": "6.3.2",
       "license": "ISC",
       "licenseFiles": [
         "LICENSE",
@@ -1468,7 +1468,7 @@
     },
     {
       "name": "vite",
-      "version": "6.4.5",
+      "version": "6.4.6",
       "license": "MIT",
       "licenseFiles": [
         "LICENSE.md",
