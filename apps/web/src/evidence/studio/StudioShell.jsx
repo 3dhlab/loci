@@ -328,6 +328,9 @@ function StudioTranscript({ segments, activeSegmentIndex, onSeek, formatClock, r
     if (!list || !(row instanceof HTMLElement)) {
       return
     }
+    // An explicit jump to a passage owns the scroll position until focus leaves it.
+    // Advancing playback still highlights the active cue.
+    if (list.contains(document.activeElement) && document.activeElement.hasAttribute('data-passage-jump')) return
     // row.offsetTop is relative to its offsetParent, which differs between the
     // Console and Focus layouts. Use viewport geometry to measure the line from
     // this scroll list so follow-along stays inside the list in both views.
@@ -539,7 +542,12 @@ export default function StudioShell({
       const selected = targetSegments.findIndex(segment =>
         Number(segment.end_ms) > start && (readerSelection?.endMs == null || Number(segment.start_ms) < readerSelection.endMs))
       const destination = rows[selected] || transcriptRef.current?.querySelector('.studio-transcript-heading')
-      if (destination) { if (destination.tagName !== 'BUTTON') destination.tabIndex = -1; destination.focus({ preventScroll: true }); destination.scrollIntoView({ block: 'center' }) }
+      if (!destination) return
+      if (destination.tagName !== 'BUTTON') destination.tabIndex = -1
+      destination.setAttribute('data-passage-jump', '')
+      destination.addEventListener('blur', () => destination.removeAttribute('data-passage-jump'), { once: true })
+      destination.focus({ preventScroll: true })
+      destination.scrollIntoView({ block: 'center', behavior: 'instant' })
     }))
   }
   const passageProps = {

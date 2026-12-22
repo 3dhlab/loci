@@ -118,14 +118,23 @@ const stable=await page.locator('.reader-inline-passage .reader-passage-preview'
 await page.locator('.reader-inline-passage .reader-read').click();const choices=page.locator('.reader-passage[open] select');await choices.selectOption({index:1});await page.waitForFunction(()=>document.querySelector('.reader-passage[open] blockquote').textContent.includes('Synthetic segment two'));await page.evaluate(()=>{navigator.clipboard.writeText=()=>new Promise(resolve=>{window.finishCopy=resolve})});await page.locator('.reader-passage[open]').getByRole('button',{name:'Copy link',exact:true}).click();await choices.selectOption({index:0});await page.waitForFunction(()=>document.querySelector('.reader-passage[open] blockquote').textContent.startsWith('Synthetic segment one'));await page.evaluate(()=>window.finishCopy());assert.equal(await page.locator('.reader-passage[open] [role=status]').count(),0,'old copy response is invalidated');await page.evaluate(()=>{navigator.clipboard.writeText=value=>{window.copiedValue=value;return Promise.resolve()}});await page.locator('.reader-passage[open]').getByRole('button',{name:'Copy link',exact:true}).click();await page.locator('.reader-passage[open]').getByText('Link copied.',{exact:true}).waitFor();await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'Enlarge video',exact:true}).click();await page.waitForFunction(()=>document.fullscreenElement?.tagName==='VIDEO');assert.ok(await page.locator('video').evaluate(n=>n.controls));await page.evaluate(()=>document.exitFullscreen());await page.waitForFunction(()=>!document.fullscreenElement);await page.waitForFunction(()=>!document.querySelector('video').controls);
 await page.locator('.reader-inline-passage .reader-read').click();await page.locator('.reader-passage[open]').getByRole('button',{name:'Transcript',exact:true}).click();
-// Wait for the dialog to release focus and scrolling to settle on slow renderers.
-await page.waitForFunction(() => {
+// A passage jump must keep the same cue visible while playback can advance.
+const focusedCue = await page.waitForFunction(() => {
   const target = document.activeElement
-  if (!document.querySelector('.studio-transcript')?.contains(target)) return false
+  if (document.querySelector('.reader-passage[open]') ||
+      !target?.matches('.studio-transcript .studio-transcript-line')) return false
   const rect = target.getBoundingClientRect()
-  return rect.top >= 0 && rect.bottom <= innerHeight
+  const list = target.closest('.studio-transcript-list').getBoundingClientRect()
+  return rect.top >= Math.max(0, list.top) && rect.bottom <= Math.min(innerHeight, list.bottom) ? target : false
 }, null, { timeout: 5000 })
 await page.screenshot({path:resolve(artifactRoot,'transcript-1280x800.png')})
-assert.ok(await page.locator('.studio-transcript').evaluate(n=>{const r=document.activeElement.getBoundingClientRect();return n.contains(document.activeElement) && r.top>=0 && r.bottom<=innerHeight}),'Transcript action exposes the transcript inside the viewport after dialog closes');await page.locator('.reader-inline-passage').getByRole('button',{name:'Unpin',exact:true}).click();await page.locator('.reader-inline-passage').getByRole('button',{name:'Pin',exact:true}).waitFor();assert.deepEqual(errors,[]);console.log('PASS: four default viewport geometries, no overflow, expanded model clearance, complete reader, clipboard success/denial and stale response invalidation, related passage selection, real playback retention, native video fullscreen controls, exact Canvas identity across modal/rotation and focus restoration, unpin, zero runtime errors')
+assert.ok(await focusedCue.evaluate(target => {
+  const rect = target.getBoundingClientRect()
+  const list = target.closest('.studio-transcript-list')?.getBoundingClientRect()
+  return document.activeElement === target && list && rect.top >= Math.max(0, list.top) &&
+    rect.bottom <= Math.min(innerHeight, list.bottom)
+}), 'Transcript keeps the chosen cue focused and visible after the dialog closes')
+await focusedCue.dispose()
+await page.locator('.reader-inline-passage').getByRole('button',{name:'Unpin',exact:true}).click();await page.locator('.reader-inline-passage').getByRole('button',{name:'Pin',exact:true}).waitFor();assert.deepEqual(errors,[]);console.log('PASS: four default viewport geometries, no overflow, expanded model clearance, complete reader, clipboard success/denial and stale response invalidation, related passage selection, real playback retention, native video fullscreen controls, exact Canvas identity across modal/rotation and focus restoration, unpin, zero runtime errors')
 if(process.env.READER_EXPECT_DEV_API==='1')assert.ok(apiRedirects.some(request=>request.url.includes('/evidence/objects/')),'default development API reaches the controlled evidence fixture')
 } finally {writeFileSync(resolve(artifactRoot,'geometry.json'),JSON.stringify(geometry,null,2));await browser.close();await fixture?.close()}
