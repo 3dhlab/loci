@@ -24,7 +24,7 @@ from app.models.entities import (
 )
 from app.schemas.object_model import (
     ObjectModelAnnotationCreate,
-    ObjectModelAnnotationPlaylistEntry,
+    AuthoringPlaylistEntry,
     ObjectModelAnnotationResponse,
     ObjectModelAnnotationUpdate,
     ObjectModelResponse,
@@ -125,10 +125,10 @@ def _normalized_annotation_playlist(
     transcript_segment_id: UUID | None,
     start_ms: int,
     end_ms: int,
-    playlist: list[ObjectModelAnnotationPlaylistEntry] | None,
+    playlist: list[AuthoringPlaylistEntry] | None,
 ) -> list[dict]:
     entries = playlist or [
-        ObjectModelAnnotationPlaylistEntry(
+        AuthoringPlaylistEntry(
             video_id=video_id,
             clip_id=clip_id,
             transcript_segment_id=transcript_segment_id,
@@ -136,7 +136,12 @@ def _normalized_annotation_playlist(
             end_ms=end_ms,
         )
     ]
-    normalized = [entry.model_dump(mode="json") for entry in entries]
+    normalized = [
+        entry.model_dump(mode="json", exclude={
+            key for key in ("speaker_label", "caption_language") if getattr(entry, key) is None
+        })
+        for entry in entries
+    ]
     for entry in normalized:
         if int(entry["end_ms"]) <= int(entry["start_ms"]):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Each playlist clip must end after it starts")
@@ -582,6 +587,19 @@ def update_object_model_annotation(
 
     playlist = None
     if "playlist" in updates:
+        # Older clients send replacement arrays without either review field.
+        has_review = any(
+            row.get("speaker_label") or row.get("caption_language")
+            for row in annotation.playlist_json or []
+        )
+        if has_review and (not payload.playlist or any(
+            not {"speaker_label", "caption_language"}.issubset(row.model_fields_set)
+            for row in payload.playlist
+        )):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This sequence has review notes. Reload it in an editor that preserves speaker and language.",
+            )
         playlist = _normalized_annotation_playlist(
             video_id=next_video_id,
             clip_id=next_clip_id,
