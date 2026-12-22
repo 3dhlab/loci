@@ -1,6 +1,6 @@
 # Visual authoring in the local demo
 
-[Watch the 3D Humanities Lab walkthrough](media/demo-authoring/loci-demo-authoring.mp4)
+[Watch the generated cube walkthrough](media/demo-authoring/loci-demo-authoring.mp4?raw=1)
 or read its [timed text description](media/demo-authoring/transcript.md).
 
 This source includes a signed-in visual console for selecting a video range,

@@ -1,41 +1,22 @@
-# Hosted walkthrough media
+# Loci walkthroughs
 
-**Unlock Digital** contributed the hosted walkthrough recording and editing.
-The generated local-demo code improvements and authoring video are a separate
-**3D Humanities Lab** contribution.
+| Tour | Video | Instructions | Description track |
+| --- | --- | --- | --- |
+| Published research reader | [60 seconds](hosted-walkthrough.mp4?raw=1) | [Browse, compare and cite](hosted-walkthrough.md) | [WebVTT](hosted-walkthrough.vtt) |
+| Generated 3D Model editor | [33 seconds](demo-authoring/loci-demo-authoring.mp4?raw=1) | [Prepare an annotation](demo-authoring/transcript.md) | [WebVTT](demo-authoring/loci-demo-authoring.vtt) |
 
-`hosted-walkthrough.mp4` is a 50.1-second, 1920×1080, 30 fps edited walkthrough of the published Loci research collection linked in the [hosted research instance section](../../README.md#hosted-research-instance). The original screen capture was recorded on October 4, 2026 in America/Chicago. The maintainer approved this revised cut on October 10, 2026.
+Unlock Digital recorded both tours in December 2026. The silent MP4 files use H.264 at 25 frames per second. Instructions and pointer highlights accompany the screen recordings. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) links the versioned videos with their guides.
 
-The viewer browses the collection, opens Field Museum Spoon, rotates the model, selects the Woman’s Face Design annotation, plays its linked video, seeks through the transcript, copies a share link, and copies a citation. Shorter pauses and a continuous editorial pointer improve pacing. A refreshed recording of the same player passage is synchronized and composited into the transcript section so its translated captions remain visible while the pointer clears the controls. The original interface and model view remain continuous around that panel.
+## Research presentation
 
-The video uses two short excerpts of original recording audio synchronized to the browser playback clock and retains the source video’s captions and credits. A Times New Roman banner introduces the actions. The closing holds the paused interface beneath a soft blur and light panel, with the invitation and the homepage’s converge mark animation. The mark reuses the application’s geometry, colors, keyframes, and easing.
+The hosted tour records the published Loci reader at 1440 × 938. It shows the Orisa Epistemology Project, the Horse Rider sculpture, the Baálẹ̀ of Ẹdẹ and Akin Ogundiran. The collection page retains the Material History Lab source credit. See the [reader guide](hosted-walkthrough.md) for the sequence.
 
-Collection media and contributor material retain their own permissions and attribution requirements. Loci software and generated local-demo content retain the terms described in the repository's [license](../../LICENSE) and [license status](../licensing/scope.md).
+The maintainer authorized inclusion of the public presentation. The hosted walkthrough MP4, poster and animated preview retain separate presentation permissions. They are excluded from the Apache 2.0 software license. Inclusion grants no reuse license for the presentation or the depicted participants, interviews, models, captions and research materials. Original recordings, 3D files, private records and publication data stay outside this repository.
 
-## Permission and reuse
+## Generated example
 
-The maintainer confirmed on October 4, 2026 that there is permission to show
-the participants in this edited walkthrough. `hosted-walkthrough.mp4`,
-`hosted-walkthrough.jpg` and `hosted-walkthrough-preview.gif` are excluded from
-the software's Apache 2.0 license. Inclusion grants no reuse license for the
-walkthrough video or its previews, or for the depicted collection media,
-participant interviews, models or research content. Software, first-party
-documentation and generated local-demo material retain their Apache 2.0 terms.
-Original captions, credits and recording attribution remain visible in the video.
+The [editor recording](demo-authoring/README.md) uses the Lab’s generated demo and synthetic responses. The code, written guides, interface and generated examples follow the [repository license](../licensing/scope.md).
 
-These files contain the edited screen recording and its previews. They include
-no underlying collection datasets, source interview files or source 3D models.
-The walkthrough itself is publicly viewable and downloadable. Its visible images
-and audio are part of that presentation; the original research files remain
-outside this repository.
+## Updating the tours
 
-## Files
-
-- `hosted-walkthrough.mp4`: complete walkthrough with audio.
-- `hosted-walkthrough-preview.gif`: optional silent animated preview.
-- `hosted-walkthrough.jpg`: poster image for contexts that display a still preview.
-- `hosted-walkthrough.md`: concise guide to the features shown.
-
-The README embeds a GitHub-hosted playback copy of the approved video and links its feature guide and MP4 download beside the hosted-instance link. The repository retains the approved MP4, still poster and animated preview. GitHub’s repository-file preview does not provide an inline player for this MP4.
-
-The [embedded playback copy](https://github.com/user-attachments/assets/9334c52c-25dc-4af4-ae11-c206da51f4df) is byte-identical to `hosted-walkthrough.mp4` (SHA-256 `b733eaff2bdc858bbc6b5604706cd248ad54966a773e4b3a2a4f0bee00d3786b`). The display permission and no-reuse terms above apply to both copies. When replacing the approved video, update the README attachment and verify playback as well as the tracked file.
+Record the published reader in a fresh browser session and the authoring console with generated data. Show the actual state changes, including model readiness and the reviewed time bounds. Verify credits and permissions before recording. Replace each movie, GIF, still, WebVTT and timed guide together. Check the repository homepage and documentation links, decode both files to the end, and review the first, middle and last frames against the instructions. Previous editions remain in Git history.

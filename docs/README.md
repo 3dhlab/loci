@@ -8,7 +8,8 @@ Start with the [quickstart](../README.md#quickstart) for a local demonstration u
 - [Visual authoring](demo-authoring.md): select a video range, place a pin, preview privately and publish an annotation.
 - [Viewer and playback behavior](viewer-camera-continuity.md): camera continuity, annotation selection and bounded playback.
 - [Public theme configuration](public-theme-configuration.md): supported appearance settings.
-- [Hosted walkthrough](media/hosted-walkthrough.md) and [local-demo timed description](media/demo-authoring/transcript.md).
+- [Reader tour](media/hosted-walkthrough.md) and [editor tour](media/demo-authoring/transcript.md) with timed descriptions.
+- [Walkthrough files and permissions](media/README.md).
 
 ## Develop and operate
 
