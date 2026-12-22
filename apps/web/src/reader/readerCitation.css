@@ -1,0 +1,229 @@
+/* One group for the current passage, shared by the page and the full reader. */
+.reader-surface {
+  --cite-fill: #1b50db;
+  --cite-on-fill: #fff;
+  --cite-wash: #eff4fc;
+}
+.reader-surface[data-studio-theme="darkroom"] {
+  --cite-fill: var(--studio-moment);
+  --cite-on-fill: #0c1620;
+  --cite-wash: #101b28;
+}
+.reader-surface .reader-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  margin-block: 0;
+  font: 500 13px/1.3 var(--font-ui);
+}
+.reader-inline-passage .reader-actions { align-self: center; justify-self: end }
+.reader-surface .reader-actions button,
+.reader-surface .reader-citation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--studio-ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  padding: 6px 12px;
+  font: 500 13px/1.3 var(--font-ui);
+  min-height: 44px;
+  min-width: 44px;
+  box-shadow: none;
+  transform: none;
+}
+.reader-surface .reader-actions .reader-cite {
+  margin-inline-start: 4px;
+  padding-inline: 16px;
+  border-color: var(--studio-line);
+  background: var(--studio-surface);
+  color: var(--cite-fill);
+  font-weight: 650;
+}
+.reader-surface .reader-actions button:hover,
+.reader-surface .reader-citation-head button:hover {
+  color: var(--cite-fill);
+  background: var(--studio-surface);
+  border-color: var(--studio-line);
+  transform: none;
+}
+.reader-surface .reader-actions .reader-cite:hover { border-color: var(--cite-fill) }
+.reader-link-label { display: grid }
+.reader-link-label span { grid-area: 1 / 1 }
+.reader-link-label span + span { color: var(--cite-fill) }
+.reader-link-success {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+.reader-inline-passage .reader-no-pin { grid-column: 1; grid-row: 2; align-self: center }
+.reader-no-pin span { font-size: 13px; color: var(--studio-ink-soft) }
+.reader-surface .reader-copy-status textarea {
+  padding: 10px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 10px;
+  resize: vertical;
+}
+.reader-surface .reader-citation {
+  --gutter: clamp(14px, 3vw, 20px);
+  width: min(560px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 32px);
+  min-width: 0;
+  padding: 0;
+  margin: auto;
+  color: var(--studio-ink);
+  background: var(--studio-surface);
+  font: 400 15px/1.5 var(--font-ui);
+  border: 1px solid var(--studio-line);
+  border-radius: 18px;
+  box-shadow: 0 20px 68px #0b193040;
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  white-space: normal;
+}
+.reader-citation::backdrop { background: rgb(9 21 41 / .44); backdrop-filter: blur(3px) }
+.reader-citation-head, .reader-citation-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px var(--gutter);
+  background: var(--studio-surface);
+}
+.reader-citation-head { padding-right: max(8px, var(--gutter) - 8px) }
+.reader-surface .reader-citation h2 {
+  font: 700 19px/1.25 var(--font-ui);
+  color: var(--studio-ink);
+  margin: 0;
+  letter-spacing: -.015em;
+}
+.reader-surface .reader-citation .reader-citation-head p {
+  font: 400 14px/1.4 var(--font-ui);
+  color: var(--studio-ink-soft);
+  margin: 5px 0 0;
+}
+.reader-citation-head svg { width: 21px; height: 21px }
+.reader-citation-time { white-space: nowrap }
+.reader-citation-body { padding-inline: var(--gutter) }
+.reader-citation .reader-formats {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 4px;
+  background: var(--cite-wash);
+  border-radius: 13px;
+  padding: 4px;
+}
+.reader-citation .reader-formats label {
+  position: relative;
+  display: block;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.reader-citation .reader-formats input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.reader-citation .reader-formats span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 3px;
+  font: 550 14px/1.3 var(--font-ui);
+  color: var(--studio-ink-soft);
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.reader-citation .reader-formats input:checked + span {
+  color: var(--cite-fill);
+  background: var(--studio-surface);
+  border-color: var(--studio-line);
+  box-shadow: 0 1px 3px #10264813;
+  font-weight: 700;
+}
+.reader-citation .reader-formats input:focus-visible + span,
+.reader-citation :is(textarea,summary,a):focus-visible { outline: 2px solid var(--cite-fill); outline-offset: 1px }
+.reader-surface .reader-citation textarea.reader-citation-text {
+  margin: 12px 0 2px;
+  width: 100%;
+  min-width: 0;
+  height: 134px;
+  max-height: clamp(116px, 42dvh, 260px);
+  overflow-y: auto;
+  min-height: 0;
+  padding: 12px 14px;
+  display: block;
+  background: var(--studio-surface);
+  color: var(--studio-ink);
+  font: 400 14px/1.5 var(--font-ui);
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+  box-shadow: none;
+  resize: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.reader-citation .reader-citation-details { margin: 0; padding: 0; color: var(--studio-ink) }
+.reader-citation .reader-citation-details summary {
+  padding: 12px 0;
+  min-height: 44px;
+  color: var(--studio-ink-soft);
+  font: 550 14px/1.5 var(--font-ui);
+  cursor: pointer;
+}
+.reader-citation-details dl { margin: 0; padding-bottom: 6px; font: 400 14px/1.5 var(--font-ui) }
+.reader-citation-details dl div { display: grid; grid-template-columns: minmax(72px, 22%) minmax(0,1fr); gap: 10px; margin-bottom: 6px }
+.reader-citation-details dd { margin: 0; overflow-wrap: anywhere }
+.reader-citation-details dt { color: var(--studio-ink-soft) }
+.reader-citation-details .evidence-citation-link { color: var(--cite-fill); word-break: break-word }
+.reader-citation-foot {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--studio-line);
+  padding-block: 10px;
+  color: var(--studio-ink-soft);
+  font-size: 13px;
+}
+.reader-surface .reader-citation-foot .reader-copy-citation {
+  background: var(--cite-fill);
+  color: var(--cite-on-fill);
+  padding-inline: 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.reader-surface .reader-citation-foot button:hover { filter: brightness(.95); transform: none }
+@media (max-width: 950px) {
+  .reader-inline-passage .reader-actions { justify-self: start; margin-top: 6px }
+}
+@media (max-width: 480px) {
+  .reader-surface .reader-actions button { padding-inline: 7px; font-size: 12px; gap: 4px }
+  .reader-surface .reader-actions .reader-cite { padding-inline: 10px }
+  .reader-citation .reader-formats span { font-size: 12px }
+  .reader-citation-head { padding-block: 14px }
+}
+@media (max-width: 380px) {
+  .reader-surface .reader-actions button:not(.reader-cite) svg { display: none }
+  .reader-citation .reader-formats { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-height: 490px) {
+  .reader-citation-foot { position: static }
+  .reader-citation-head { padding-block: 10px }
+}

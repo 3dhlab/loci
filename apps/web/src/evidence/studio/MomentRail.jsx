@@ -12,7 +12,7 @@ import { centeredRailScrollLeft } from '../../lib/evidenceScroll'
 // option's aria-label says "Moment" or "Auto clip") so it does not rely on color
 // alone (WCAG 1.4.1). The rail is a listbox with roving tabindex.
 
-const KIND_LABEL = { moment: 'Moment', clip: 'Auto clip' }
+const KIND_LABEL = { moment: 'Annotation', clip: 'Clip' }
 
 // Stable 16:9 poster thumbnail with a graceful fallback when the image is
 // missing or fails to load (the derived clip-poster endpoint 404s / no clip).
@@ -163,21 +163,24 @@ export default function MomentRail({
     return null
   }
 
+  const heading = items.some(item => item.kind === 'clip')
+    ? (items.some(item => item.kind === 'moment') ? 'Annotations and clips' : 'Clips')
+    : 'Annotations'
   return (
-    <section className="studio-rail" aria-label="Moments and clips">
-      <h2 className="studio-rail-heading">Moments</h2>
+    <section className="studio-rail" aria-label={heading}>
+      <h2 className="studio-rail-heading">{heading}</h2>
       <div
         ref={trackRef}
         className={`studio-rail-track${reducedMotion ? ' is-reduced-motion' : ''}`}
         role="listbox"
-        aria-label="Seek to a moment or clip"
+        aria-label="Select an annotation or clip"
         aria-orientation="horizontal"
       >
         {items.map((item, index) => {
           const isSelected = item.id === selectedItemId
           const isPlaying = item.id === nowPlayingId
-          const kindLabel = KIND_LABEL[item.kind] || 'Moment'
-          const timeLabel = formatClock(item.startMs)
+          const kindLabel = KIND_LABEL[item.kind] || 'Annotation'
+          const timeLabel = item.clipCount ? `${item.clipCount} clip${item.clipCount === 1 ? '' : 's'}` : formatClock(item.startMs)
           return (
             <button
               key={item.id}
@@ -192,7 +195,7 @@ export default function MomentRail({
               role="option"
               aria-selected={isSelected}
               aria-current={isPlaying ? 'true' : undefined}
-              aria-label={`${kindLabel}: ${item.label || timeLabel}, at ${timeLabel}`}
+              aria-label={`${kindLabel}: ${item.label || timeLabel}, ${timeLabel}`}
               tabIndex={item.id === tabbableId ? 0 : -1}
               data-kind={item.kind}
               className={`studio-rail-item${isSelected ? ' is-selected' : ''}${isPlaying ? ' is-playing' : ''}`}
@@ -208,9 +211,9 @@ export default function MomentRail({
             >
               <RailThumbnail src={item.posterUrl} kindLabel={kindLabel} />
               <span className="studio-rail-item-meta">
-                <span className="studio-rail-item-kind" aria-hidden="true">{kindLabel}</span>
+                {heading === 'Annotations and clips' ? <span className="studio-rail-item-kind" aria-hidden="true">{kindLabel}</span> : null}
                 <span className="studio-rail-item-title">{item.label || timeLabel}</span>
-                <time className="studio-rail-item-time">{timeLabel}</time>
+                <span className="studio-rail-item-time">{timeLabel}</span>
               </span>
             </button>
           )

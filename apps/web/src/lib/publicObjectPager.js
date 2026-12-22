@@ -1,4 +1,4 @@
-export const PUBLIC_OBJECT_PAGE_SIZE = 3
+export const PUBLIC_OBJECT_PAGE_SIZE = 12
 export const PUBLIC_OBJECT_PAGE_PARAM = 'object_page'
 
 export function readPublicObjectPage(search = '') {

@@ -227,7 +227,7 @@ def build_public_evidence_page(
         selected_annotation=selected_annotation_response,
         selected_clip=selected_clip_response,
         annotations=[_annotation_response(annotation, clips_by_uuid) for annotation in annotations],
-        clips=[_clip_summary_response(object_row.name, clip) for clip in clips],
+        clips=[_clip_summary_response(object_row.name, clip, publication_manifest) for clip in clips],
         transcript=(
             PublicEvidenceTranscriptResponse(
                 video_id=resolved.selected_video.stable_video_id,
@@ -487,12 +487,17 @@ def _public_annotations(db: Session, object_id: UUID) -> list[ObjectModelAnnotat
 
 
 def _public_clips(db: Session, object_id: UUID) -> list[Clip]:
+    return public_clips_for_objects(db, [object_id])
+
+
+def public_clips_for_objects(db: Session, object_ids: list[UUID]) -> list[Clip]:
+    """Use the reader's delivery checks for every item on a bounded gallery page."""
     clip_rows = db.execute(
         select(Clip)
         .join(Video, Video.id == Clip.video_id)
         .join(Object, Object.id == Video.object_id)
         .where(
-            Object.id == object_id,
+            Object.id.in_(object_ids),
             Object.is_published.is_(True),
             Object.is_embed_ready.is_(True),
             Video.is_published.is_(True),
@@ -571,9 +576,24 @@ def _annotation_response(
     )
 
 
-def _clip_summary_response(object_name: str, clip: Clip) -> PublicEvidenceClipSummaryResponse:
+def _clip_summary_response(
+    object_name: str, clip: Clip, manifest: PublicationManifestV1,
+) -> PublicEvidenceClipSummaryResponse:
+    public_id = _normalized_nonempty_string(clip.website_clip_id, "Published clip not found for this object")
+    recording = None
+    if len(manifest.videos_by_public_id) > 1:
+        # Only a clip and recording jointly admitted to this object's public
+        # manifest may advertise their association. Never expose a storage UUID.
+        entry = manifest.clips_by_public_id.get(public_id)
+        if entry is None or entry.internal_id != clip.id:
+            raise PublicEvidenceNotFoundError("Published clip not found for this object")
+        video = manifest.videos_by_public_id.get(entry.video_public_id)
+        if video is None or video.internal_id != clip.video_id:
+            raise PublicEvidenceNotFoundError("Published recording not found for this clip")
+        recording = entry.video_public_id
     return PublicEvidenceClipSummaryResponse(
-        id=_normalized_nonempty_string(clip.website_clip_id, "Published clip not found for this object"),
+        id=public_id,
+        video_id=recording,
         title=_clip_title(object_name, clip),
         start_ms=clip.start_ms,
         end_ms=clip.end_ms,

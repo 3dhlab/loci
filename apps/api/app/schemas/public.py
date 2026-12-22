@@ -54,10 +54,15 @@ class PublicObjectResponse(BaseModel):
     updated_at: datetime
 
 
+class PublicGalleryObjectResponse(PublicObjectResponse):
+    annotation_count: int | None = Field(default=None, ge=0)
+    clip_count: int | None = Field(default=None, ge=0)
+
+
 class PublicObjectPageResponse(BaseModel):
-    items: list[PublicObjectResponse]
+    items: list[PublicGalleryObjectResponse]
     page: int = Field(ge=1)
-    page_size: Literal[3] = 3
+    page_size: Literal[3, 12] = 3
     total: int = Field(ge=0)
     total_pages: int = Field(ge=0)
 
@@ -242,6 +247,7 @@ class PublicEvidenceAnnotationResponse(BaseModel):
 
 class PublicEvidenceClipSummaryResponse(BaseModel):
     id: str
+    video_id: str | None = None
     title: str
     start_ms: int = Field(ge=0)
     end_ms: int = Field(ge=0)

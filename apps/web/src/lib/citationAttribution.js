@@ -158,14 +158,14 @@ export function normalizeCitationTimelineEntry(value) {
 }
 
 // ---------------------------------------------------------------------------
-// Citation formatting (APA / Chicago / Harvard / Turabian) — pure, framework
+// Citation formatting (APA / Chicago / Harvard / MLA) — pure, framework
 // free, extracted from EvidenceObjectApp (P4.6.1) so the academic format is
 // unit-testable.
 //
 // Design: SOURCE IDENTITY (who/what) is kept separate from the LOCATOR (where in
 // the record). Source identity = speaker when named, the object title, a curated
 // moment/annotation title when applicable, and the Loci platform. Locator = focus
-// type, time window, transcript excerpt, and canonical URL. A synthetic
+// time window and stable URL. A synthetic
 // "Transcript HH:MM" (or a bare time/range) is a LOCATOR, never the citation
 // title — see `isLocatorLikeTitle` / `buildEvidenceCitationLead`.
 //
@@ -244,114 +244,76 @@ export function buildEvidenceCitationLead(objectTitle, momentTitle) {
   return isLocatorLikeTitle(normalizedMomentTitle) ? '' : normalizedMomentTitle
 }
 
-export function buildPlainTextEvidenceCitation({
-  objectTitle,
-  momentTitle,
-  collectionName,
-  speakerLabel,
-  recordedDate,
-  focusType,
-  timeLabel,
-  excerpt,
-  canonicalUrl,
-  accessDate
-}) {
-  const lead = buildEvidenceCitationLead(objectTitle, momentTitle)
-  // The raw source-video filename is intentionally NOT included — it leaks
-  // internal media provenance (e.g. `_gdFINAL`, `_semantic4k`, hash suffixes) into
-  // user-facing copyable text. The canonical URL + collection are the public anchors.
-  const parts = [
-    lead,
-    speakerLabel ? `Speaker: ${speakerLabel}` : '',
-    recordedDate ? `Recorded: ${recordedDate}` : '',
-    collectionName ? `Collection: ${collectionName}` : '',
-    focusType ? `Focus: ${focusType}` : '',
-    timeLabel ? `Time: ${timeLabel}` : '',
-    excerpt ? `Excerpt: "${excerpt}"` : '',
-    canonicalUrl ? `URL: ${canonicalUrl}` : '',
-    accessDate ? `Accessed: ${accessDate}` : ''
-  ].filter(Boolean)
+// The reference is a recorded contribution within an object. Clip numbers
+// are local to an annotation. Keep its descriptive title and stable URL.
+function citationTitle(objectTitle, momentTitle) {
+  const title = collapseWhitespace(momentTitle)
+    .replace(/^Clip\s+\d+(?:\s*·\s*|$)/i, '')
+    .replace(/^Search result passage$/i, '')
+  return buildEvidenceCitationLead(objectTitle, title) || 'Recorded interpretation'
+}
 
-  return parts.length ? `${parts.join('. ')}.` : ''
+const shortMonths = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.']
+const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+function dayFirst(value, abbreviate = false) {
+  const parts = /^([A-Za-z]+) (\d{1,2}), (\d{4})$/.exec(value)
+  const month = parts && monthNames.indexOf(parts[1])
+  if (!parts || month < 0) return value
+  return [parts[2], abbreviate ? shortMonths[month] : parts[1], parts[3]].join(' ')
+}
+
+// Only invert or initialize a name when an explicit surname-first form
+// exists. Honor the credited spelling and ordering for all other names.
+function shortAuthor(name) {
+  const parts = /^([^,]+),\s*([^,]+)$/u.exec(name)
+  if (!parts) return name
+  const initials = parts[2].split(/\s+/u).map(word => word.split('-').map(
+    part => (part.match(/^\p{L}\p{M}*/u)?.[0] || '') + '.'
+  ).join('-')).join(' ')
+  return parts[1] + ', ' + initials
+}
+
+export function buildPlainTextEvidenceCitation(record) {
+  return buildFormattedEvidenceCitation('chicago', record)
 }
 
 export function buildFormattedEvidenceCitation(format, {
-  objectTitle,
-  momentTitle,
-  collectionName,
-  speakerLabel,
-  speakerAuthorName,
-  recordedDate,
-  apaRecordedDate,
-  focusType,
-  timeLabel,
-  excerpt,
-  canonicalUrl,
-  accessDate
+  objectTitle, momentTitle, speakerLabel, speakerAuthorName,
+  recordedDate, apaRecordedDate, timeLabel, canonicalUrl, accessDate,
 }) {
-  const lead = buildEvidenceCitationLead(objectTitle, momentTitle)
-  // Title always resolves to source identity (never a locator-like moment title).
-  const title = lead || collapseWhitespace(objectTitle) || 'Published evidence moment'
-  const focusDescriptor = focusType || 'Published evidence moment'
-  const hasSpeakerAttribution = Boolean(speakerLabel)
-  const citationAuthor = speakerAuthorName || CITATION_SITE_NAME
-  const citationSource = speakerLabel || CITATION_SITE_NAME
-  const citationDate = recordedDate || ''
-  const apaCitationDate = apaRecordedDate || recordedDate || ''
-  const collectionPart = parentheticalCitationNote(collectionName, 'Collection')
-  // No `Video: <filename>` part — see buildPlainTextEvidenceCitation.
-  const focusPart = parentheticalCitationNote(focusDescriptor, 'Focus')
-  const timePart = parentheticalCitationNote(timeLabel, 'Time')
-  const excerptPart = excerpt ? `Excerpt: "${excerpt}"` : ''
-  const mediumDescriptor = `[${focusDescriptor}${timeLabel ? `, ${timeLabel}` : ''}]`
-  const contextParts = [collectionPart, focusPart, timePart, excerptPart].filter(Boolean)
-  const detailParts = [collectionPart, focusPart, timePart, excerptPart].filter(Boolean)
+  const title = citationTitle(objectTitle, momentTitle)
+  const author = speakerLabel ? collapseWhitespace(speakerAuthorName) || collapseWhitespace(speakerLabel) : ''
+  // A comma can introduce a title. Only shorten a distinct, supplied sort name.
+  const initials = author === collapseWhitespace(speakerLabel) ? author : shortAuthor(author)
+  const date = collapseWhitespace(recordedDate)
+  const url = normalizeQueryValue(canonicalUrl)
+  const time = collapseWhitespace(timeLabel).replace(/\s+-\s+/g, '–')
+  const medium = time ? 'Video, ' + time : 'Video'
+  const year = date.match(/^(?:[A-Za-z]+ \d{1,2}, |[A-Za-z]+ )?(\d{4})$/)?.[1] || date
+  const join = (...parts) => parts.filter(Boolean).join(' ')
+  const quotedTitle = '“' + citationSentence(title) + '”'
 
   if (format === 'chicago') {
-    return [
-      hasSpeakerAttribution ? citationSentence(citationSource) : '',
-      quotedCitationSentence(title),
-      citationDate ? citationSentence(`Recorded ${citationDate}`) : '',
-      citationSentence(CITATION_SITE_NAME),
-      citationSentence(collectionPart),
-      citationSentence(focusPart),
-      citationSentence(timePart),
-      excerptPart ? citationSentence(excerptPart) : '',
-      accessDate ? citationSentence(`Accessed ${accessDate}`) : '',
-      canonicalUrl || ''
-    ].filter(Boolean).join(' ')
+    return join(citationSentence(author), quotedTitle, citationSentence(CITATION_SITE_NAME),
+      date && citationSentence('Recorded ' + date), citationSentence(medium), url)
   }
-
   if (format === 'harvard') {
-    return [
-      `${citationAuthor} (${citationDate || 'no date'}) '${title}'${contextParts.length ? `, ${contextParts.join(', ')}` : ''}.`,
-      canonicalUrl ? `Available at: ${canonicalUrl}${accessDate ? ` (Accessed: ${accessDate})` : ''}.` : ''
-    ].filter(Boolean).join(' ')
+    const accessed = collapseWhitespace(accessDate)
+    return join(citationSentence(initials), author && citationSentence(year || 'no date'),
+      citationSentence(title), !author && citationSentence(year || 'no date'),
+      '[Online video].', citationSentence(CITATION_SITE_NAME), citationSentence(time),
+      accessed && '[Accessed ' + dayFirst(accessed) + '].', url && 'Available from: ' + url)
+  }
+  if (format === 'mla') {
+    const source = [CITATION_SITE_NAME, dayFirst(date, true), time].filter(Boolean).join(', ')
+    return join(citationSentence(author), quotedTitle, citationSentence(source), url)
   }
 
-  if (format === 'turabian') {
-    return [
-      hasSpeakerAttribution ? citationSentence(citationSource) : '',
-      quotedCitationSentence(title),
-      citationDate ? citationSentence(`Recorded ${citationDate}`) : '',
-      citationSentence(CITATION_SITE_NAME),
-      citationSentence(collectionPart),
-      citationSentence(focusPart),
-      citationSentence(timePart),
-      excerptPart ? citationSentence(excerptPart) : '',
-      accessDate ? citationSentence(`Accessed ${accessDate}`) : '',
-      canonicalUrl || ''
-    ].filter(Boolean).join(' ')
-  }
-
-  return [
-    hasSpeakerAttribution
-      ? `${citationAuthor}. (${apaCitationDate || 'n.d.'}). ${title}. ${mediumDescriptor}.`
-      : `${title}. (${apaCitationDate || 'n.d.'}). ${mediumDescriptor}.`,
-    CITATION_SITE_NAME ? `${CITATION_SITE_NAME}.` : '',
-    detailParts.length ? `${detailParts.join('. ')}.` : '',
-    canonicalUrl ? `Retrieved ${accessDate ? `${accessDate}, ` : ''}from ${canonicalUrl}.` : ''
-  ].filter(Boolean).join(' ')
+  const when = '(' + (collapseWhitespace(apaRecordedDate) || date || 'n.d.') + ').'
+  const work = title.replace(/\.$/, '') + ' [' + medium + '].'
+  return join(author && citationSentence(initials), author ? when : work,
+    author ? work : when, citationSentence(CITATION_SITE_NAME), url)
 }
 
 export function selectCitationAttributionForFocus(timeline, focus, fallbackAttribution) {
