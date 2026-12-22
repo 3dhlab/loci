@@ -14,6 +14,11 @@ const requests=[]
 try {
  await page.route('**/api/v1/public/projects',r=>r.fulfill({json:[{id:'synthetic-project',name:'Synthetic Collection'}]}))
  await page.route('**/api/v1/public/stats',r=>r.fulfill({json:{open_now_count:0,in_preparation_count:0}}))
+ // The debounced search box can request suggestions after the results have rendered.
+ await page.route('**/api/v1/public/search/suggest?*', route => {
+  const query = new URL(route.request().url()).searchParams.get('q') || ''
+  return route.fulfill({json: {query, results: []}})
+ })
  await page.route('**/api/v1/public/objects/page*',r=>r.fulfill({json:{items:[],page:1,total:0,total_pages:0,page_size:3}}))
  await page.route('**/api/v1/public/search/segments',r=>{
   const body=r.request().postDataJSON(); requests.push(body)
@@ -50,4 +55,11 @@ try {
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
  console.log('PASS: nonempty search hierarchy, disclosed scene details, API query/filter/page, evidence navigation, return page and scroll, mobile reflow')
 if(process.env.READER_EXPECT_DEV_API==='1')assert.ok(apiRedirects.some(request=>request.url.includes('/evidence/objects/')),'default development API evidence is covered during the Search return journey')
-} finally {await browser.close(); await fixture?.close()}
+} finally {
+ try {
+  await page.unrouteAll({behavior:'wait'})
+ } finally {
+  await browser.close()
+  await fixture?.close()
+ }
+}
