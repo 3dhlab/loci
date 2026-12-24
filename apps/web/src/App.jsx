@@ -1,3 +1,5 @@
+import DraftExchange from './authoring/DraftExchange.jsx'
+import { annotationTitleError, sequenceEntry } from './authoring/annotationDraft.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -627,6 +629,8 @@ function normalizeAnnotationPlaylist(annotation) {
     video_id: entry.video_id,
     clip_id: entry.clip_id || null,
     transcript_segment_id: entry.transcript_segment_id || null,
+    speaker_label: entry.speaker_label || '',
+    caption_language: entry.caption_language || '',
     authored_label: entry.label || `Clip ${index + 1}`,
     label: `Clip ${index + 1}`,
     start_ms: Number(entry.start_ms || 0),
@@ -635,7 +639,7 @@ function normalizeAnnotationPlaylist(annotation) {
 }
 
 function annotationDraftFromAnnotation(annotation) {
-  const playlist = normalizeAnnotationPlaylist(annotation)
+  const playlist = normalizeAnnotationPlaylist(annotation).map(entry => ({ ...entry, label: entry.authored_label }))
   const primary = playlist[0] || annotation
 
   return emptyAnnotationDraft({
@@ -767,6 +771,7 @@ export default function App() {
   const [annotationFilter, setAnnotationFilter] = useState('ALL')
   const [placementMode, setPlacementMode] = useState(false)
   const [annotationEdit, setAnnotationEdit] = useState(emptyAnnotationDraft())
+  const titleError = annotationTitleError(annotationEdit.title)
   const [viewerVideoId, setViewerVideoId] = useState('')
   const [viewerTranscript, setViewerTranscript] = useState(null)
   const [viewerSegments, setViewerSegments] = useState([])
@@ -2687,7 +2692,7 @@ export default function App() {
 
     const startMs = Number(annotationEdit.start_ms)
     const endMs = Number(annotationEdit.end_ms)
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    if (!String(annotationEdit.start_ms).trim() || !Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) || startMs < 0 || endMs <= startMs) {
       setError('Set a valid start/end range before adding a clip to the annotation sequence.')
       return
     }
@@ -2707,6 +2712,20 @@ export default function App() {
       return { ...prev, playlist: nextPlaylist }
     })
     setNotice('Clip added to annotation sequence.')
+  }
+
+  function editSequenceClip(index, field, value) {
+    setAnnotationEdit(prev => {
+      const list = prev.playlist.map((row, i) => {
+        if (i !== index) return row
+        const next = { ...row, [field]: value }
+        if (field === 'video_id') {
+          Object.assign(next, { clip_id: null, transcript_segment_id: null, speaker_label: '', caption_language: '' })
+        }
+        return next
+      })
+      return { ...prev, ...syncAnnotationDraftPrimaryClip(list[0], list) }
+    })
   }
 
   function moveAnnotationSequenceClip(index, direction) {
@@ -2804,8 +2823,8 @@ export default function App() {
       setError('Select an object with an uploaded model first.')
       return
     }
-    if (!annotationEdit.title.trim()) {
-      setError('Annotation title is required.')
+    if (titleError) {
+      setError(titleError)
       return
     }
     if (!annotationEdit.video_id) {
@@ -2819,14 +2838,16 @@ export default function App() {
     const pointY = Number(annotationEdit.point_y)
     const pointZ = Number(annotationEdit.point_z)
     const playlist = annotationEdit.playlist.length
-      ? annotationEdit.playlist
+      ? annotationEdit.playlist.map(sequenceEntry)
       : [{
           video_id: annotationEdit.video_id,
           clip_id: annotationEdit.clip_id || null,
           transcript_segment_id: annotationEdit.transcript_segment_id || null,
           label: 'Clip 1',
-          start_ms: Math.floor(startMs),
-          end_ms: Math.floor(endMs)
+          speaker_label: null,
+          caption_language: null,
+          start_ms: startMs,
+          end_ms: endMs
         }]
 
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
@@ -2838,14 +2859,23 @@ export default function App() {
       return
     }
 
+    for (const [index, row] of playlist.entries()) {
+      const source = filteredVideosForModelTab.find(v => v.id === row.video_id)
+      if (!source || !Number.isSafeInteger(row.start_ms) || !Number.isSafeInteger(row.end_ms) ||
+          row.start_ms < 0 || row.start_ms >= row.end_ms || (source.duration_ms > 0 && row.end_ms > source.duration_ms)) {
+        setError('Check the recording and range for clip ' + (index + 1) + '. Use whole milliseconds within the recording.')
+        return
+      }
+    }
+    const first = playlist[0]
     const payload = {
       title: annotationEdit.title.trim(),
       description: annotationEdit.description.trim() || null,
-      video_id: annotationEdit.video_id,
-      clip_id: annotationEdit.clip_id || null,
-      transcript_segment_id: annotationEdit.transcript_segment_id || null,
-      start_ms: Math.floor(startMs),
-      end_ms: Math.floor(endMs),
+      video_id: first.video_id,
+      clip_id: first.clip_id,
+      transcript_segment_id: first.transcript_segment_id,
+      start_ms: first.start_ms,
+      end_ms: first.end_ms,
       point_x: pointX,
       point_y: pointY,
       point_z: pointZ,
@@ -5867,9 +5897,14 @@ export default function App() {
                           <input
                             placeholder="Annotation title"
                             aria-label="Annotation title"
+                            aria-invalid={Boolean(annotationEdit.title && titleError)}
+                            aria-describedby={annotationEdit.title && titleError ? 'annotation-title-error' : undefined}
                             value={annotationEdit.title}
                             onChange={(e) => setAnnotationEdit((prev) => ({ ...prev, title: e.target.value }))}
                           />
+                          {annotationEdit.title && titleError && (
+                            <p role="alert" id="annotation-title-error">{titleError}</p>
+                          )}
                           <textarea
                             placeholder="Annotation note"
                             aria-label="Annotation note"
@@ -5879,7 +5914,7 @@ export default function App() {
                           <select
                             aria-label="Annotation linked video"
                             value={annotationEdit.video_id}
-                            onChange={(e) => setAnnotationEdit((prev) => ({ ...prev, video_id: e.target.value }))}
+                            onChange={(e) => setAnnotationEdit((prev) => ({ ...prev, video_id: e.target.value, clip_id: '', transcript_segment_id: '' }))}
                           >
                             <option value="">Linked video</option>
                             {filteredVideosForModelTab.map((video) => (
@@ -5902,6 +5937,13 @@ export default function App() {
                               onChange={(e) => setAnnotationEdit((prev) => ({ ...prev, end_ms: e.target.value }))}
                             />
                           </div>
+                          <DraftExchange key={modelObjectId} edit={annotationEdit} model={modelDetail?.object_id === modelObjectId ? modelDetail : null}
+                            videos={filteredVideosForModelTab} load={body => {
+                              setSelectedModelAnnotation(null)
+                              setPlacementMode(false)
+                              setAnnotationMappingPrompt(null)
+                              setAnnotationEdit(annotationDraftFromAnnotation({ ...body, id: '' }))
+                            }} />
                           <div className="result-box annotation-sequence-box">
                             <div className="annotation-sequence-header">
                               <strong>Annotation sequence</strong>
@@ -5912,11 +5954,27 @@ export default function App() {
                             {annotationEdit.playlist.length ? (
                               <div className="annotation-sequence-list">
                                 {annotationEdit.playlist.map((entry, index) => (
-                                  <div className="annotation-sequence-item" key={`${entry.video_id}-${entry.start_ms}-${entry.end_ms}-${index}`}>
-                                    <div className="annotation-sequence-copy">
-                                      <strong>{entry.label || `Clip ${index + 1}`}</strong>
-                                      <span>{formatClock(entry.start_ms)}-{formatClock(entry.end_ms)}</span>
-                                    </div>
+                                  <div className="annotation-sequence-item" key={index}>
+                                    <fieldset className="annotation-clip-fields">
+                                      <legend>Clip {index + 1}</legend>
+                                      <label>Clip title
+                                        <input maxLength={255} value={entry.label ?? ''} onChange={e => editSequenceClip(index, 'label', e.target.value)} />
+                                      </label>
+                                      <label>Recording
+                                        <select value={entry.video_id} onChange={e => editSequenceClip(index, 'video_id', e.target.value)}>
+                                          {filteredVideosForModelTab.map(v => <option key={v.id} value={v.id}>{v.title}</option>)}
+                                        </select>
+                                      </label>
+                                      {['start_ms', 'end_ms', 'speaker_label', 'caption_language'].map((field, i) =>
+                                        <label key={field}>{['From (ms)', 'To (ms)', 'Speaker', 'Caption language'][i]}
+                                          <input value={entry[field] ?? ''} inputMode={i < 2 ? 'numeric' : 'text'} maxLength={i === 3 ? 64 : 255}
+                                            onChange={e => editSequenceClip(index, field, e.target.value)} />
+                                        </label>)}
+                                      <small>Speaker and language are review notes. Confirm the public credits and caption track separately.</small>
+                                      {(entry.clip_id || entry.transcript_segment_id) && <small>
+                                        Linked to existing evidence. Changing the recording clears the links and notes.
+                                      </small>}
+                                    </fieldset>
                                     <div className="topbar-actions annotation-sequence-actions">
                                       <button type="button" className="ghost" onClick={() => promoteAnnotationSequenceClip(index)}>
                                         Make first
@@ -5947,7 +6005,7 @@ export default function App() {
                             </p>
                           </div>
                           <div className="topbar-actions">
-                            <button type="button" disabled={modelBusy || !modelDetail} onClick={saveModelAnnotation}>
+                            <button type="button" disabled={modelBusy || !modelDetail || Boolean(annotationEdit.title && titleError)} onClick={saveModelAnnotation}>
                               {annotationEdit.id ? 'Save annotation' : 'Create annotation'}
                             </button>
                             <button type="button" className="ghost" disabled={modelBusy || !modelDetail} onClick={startModelAnnotationPlacement}>

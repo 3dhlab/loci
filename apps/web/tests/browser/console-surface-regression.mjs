@@ -13,12 +13,12 @@ mkdirSync(artifacts, { recursive: true })
 const ids = { project: '10000000-0000-4000-8000-000000000001', object: '10000000-0000-4000-8000-000000000002', video: '10000000-0000-4000-8000-000000000005', model: '10000000-0000-4000-8000-000000000003', transcript: '10000000-0000-4000-8000-000000000006' }
 const project = { id: ids.project, name: 'Synthetic review collection', slug: 'synthetic-review', is_published: true }
 const object = { id: ids.object, project_id: ids.project, title: 'Demo cube', description: 'Generated review fixture', website_object_id: 'demo-cube', is_published: true, is_embed_ready: true }
-const video = { id: ids.video, project_id: ids.project, object_id: ids.object, title: 'Three cube views', stable_video_id: 'demo-colors', status: 'READY', duration_ms: 12000, is_published: true, updated_at: '2026-10-04T00:00:00Z' }
+const video = { id: ids.video, sha256_checksum: 'b'.repeat(64), project_id: ids.project, object_id: ids.object, title: 'Three cube views', stable_video_id: 'demo-colors', status: 'READY', duration_ms: 12000, is_published: true, updated_at: '2026-10-04T00:00:00Z' }
 const raw = 'WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nSection 1: Front face. A square marks the front face of the cube.\n'
 const transcript = { id: ids.transcript, video_id: ids.video, title: 'Cube view demonstration transcript', format: 'VTT', language: 'en', raw_text: raw, is_published: true }
 let transcriptMissing = false
 const segments = [0, 1, 2].map(i => ({ id: `synthetic-segment-${i}`, position: i, start_ms: i * 4000, end_ms: (i + 1) * 4000, text: ['Section 1: Front face. A square marks the front face of the cube.', 'Section 2: Top edge. A triangle marks the top edge of the cube.', 'Section 3: Compare view. A circle marks the side face of the cube.'][i] }))
-const model = { id: ids.model, object_id: ids.object, revision: 1, original_filename: 'cube.glb', file_size_bytes: 896, is_published: true, model_transform_json: null, default_camera_json: null }
+const model = { id: ids.model, sha256_checksum: 'a'.repeat(64), object_id: ids.object, revision: 1, original_filename: 'cube.glb', file_size_bytes: 896, is_published: true, model_transform_json: null, default_camera_json: null }
 const annotations = []
 const posts = []
 const unknown = new Set()
@@ -242,7 +242,16 @@ try {
 
   await page.getByRole('button', { name: '3D Model', exact: true }).click()
   const editor = page.locator('.model-sidebar .card').filter({ has: page.getByRole('heading', { name: 'Annotation Editor', exact: true }) })
-  await editor.getByPlaceholder('Annotation title', { exact: true }).fill('Untouched point review probe')
+  const titleInput = editor.getByPlaceholder('Annotation title', { exact: true })
+  const createAnnotation = editor.getByRole('button', { name: 'Create annotation', exact: true })
+  for (const char of ['A', '𐐀']) {
+    await titleInput.fill(char.repeat(256))
+    await editor.getByRole('alert').filter({ hasText: '255 characters' }).waitFor()
+    assert.equal(await createAnnotation.isDisabled(), true)
+    await titleInput.fill(char.repeat(255))
+    assert.equal(await createAnnotation.isEnabled(), true)
+  }
+  await titleInput.fill('Untouched point review probe')
   await editor.getByPlaceholder('Start ms', { exact: true }).fill('0')
   await editor.getByPlaceholder('End ms', { exact: true }).fill('4000')
   await editor.getByRole('button', { name: 'Create annotation', exact: true }).click()
@@ -257,9 +266,33 @@ try {
   assert.ok(box)
   await canvas.click({ position: { x: box.width * .5, y: box.height * .54 } })
   await editor.getByText('Captured', { exact: true }).waitFor()
+  await editor.getByRole('button', { name: 'Add current range' }).click()
+  await editor.getByLabel('Clip title', { exact: true }).fill('Finding the square')
+  await editor.getByLabel('Speaker', { exact: true }).fill('Sam Example')
+  await editor.getByLabel('Caption language').fill('en')
+  await editor.getByText('Exchange a draft', { exact: true }).click()
+  const download = page.waitForEvent('download')
+  await editor.getByRole('button', { name: 'Export draft' }).click()
+  const file = JSON.parse(readFileSync(await (await download).path(), 'utf8'))
+  assert.equal(file.playlist[0].speaker_label, 'Sam Example')
+  const json = editor.getByLabel('Draft JSON')
+  await json.fill(JSON.stringify({ ...file, model_sha256: 'f'.repeat(64) }))
+  await editor.getByRole('button', { name: 'Check draft' }).click()
+  await editor.getByText('The object or model has changed. Recheck the placement.').waitFor()
+  assert.equal(await editor.getByRole('button', { name: 'Load as new annotation' }).count(), 0)
+  file.playlist[0].end_ms = 3700
+  await json.fill(JSON.stringify(file))
+  await editor.getByRole('button', { name: 'Check draft' }).click()
+  await editor.getByRole('button', { name: 'Load as new annotation' }).click()
+  assert.equal(posts.filter(p => p.path.endsWith('/annotations')).length, 0)
+  assert.equal(await editor.getByLabel('To (ms)', { exact: true }).inputValue(), '3700')
+  report.annotationExchange = 'PASS'
   await editor.getByRole('button', { name: 'Create annotation', exact: true }).click()
   await page.getByText('3D annotation created.', { exact: true }).waitFor()
   const creation = posts.find(p => p.path.endsWith('/annotations'))
+  assert.equal(creation.value.end_ms, 3700)
+  assert.equal(creation.value.playlist[0].speaker_label, 'Sam Example')
+  assert.equal(creation.value.playlist[0].label, 'Finding the square')
   assert.ok([creation.value.point_x, creation.value.point_y, creation.value.point_z].every(Number.isFinite))
   const selected = page.locator('.model-annotation-item.selected')
   await selected.waitFor()
@@ -272,6 +305,7 @@ try {
     const row = page.locator('.model-annotation-item').filter({ hasText: 'Untouched point review probe' })
     await row.getByRole('button', { name: 'Edit', exact: true }).click()
     await page.locator('.model-annotation-item.selected').waitFor()
+    assert.equal(await editor.getByLabel('Clip title', { exact: true }).inputValue(), 'Finding the square')
     await checkContrast(page, ['.model-annotation-item.selected strong', '.model-annotation-item.selected span', '.model-annotation-item.selected button'])
     await page.screenshot({ path: resolve(artifacts, `selected-${theme}.png`), fullPage: true })
   }
