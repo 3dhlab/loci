@@ -4,7 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.services.public_evidence import PublicEvidenceNotFoundError, _clip_summary_response
+from app.services.public_evidence import PublicEvidenceNotFoundError, _annotation_response, _clip_summary_response, _resolve_focus
+from app.services.publication_manifest import _default_focus
 
 
 def test_recording_binding_requires_matching_clip_and_video():
@@ -22,3 +23,50 @@ def test_recording_binding_requires_matching_clip_and_video():
     entry.internal_id = uuid4()
     with pytest.raises(PublicEvidenceNotFoundError):
         _clip_summary_response("Demo", clip, manifest)
+
+
+@pytest.mark.parametrize("include_matching_clip", [False, True])
+@pytest.mark.parametrize("annotation_id", [None, "pin"])
+def test_annotation_range_keeps_its_recording_and_related_choices(annotation_id, include_matching_clip):
+    a = SimpleNamespace(id=uuid4(), stable_video_id="a")
+    b = SimpleNamespace(id=uuid4(), stable_video_id="b")
+    videos = {v.id: v for v in (a, b)}
+    b1 = SimpleNamespace(id=uuid4(), video_id=b.id, website_clip_id="b1", start_ms=6000, end_ms=9000)
+    a1 = SimpleNamespace(id=uuid4(), video_id=a.id, website_clip_id="a1", start_ms=2000, end_ms=4000)
+    clips = [b1, a1] if include_matching_clip else [b1]
+    by_id = {c.id: c for c in clips}
+    pin = SimpleNamespace(
+        id=uuid4(), website_annotation_id="pin", video_id=a.id, clip_id=None, start_ms=2000, end_ms=4000,
+        playlist_json=[{"video_id": str(a.id), "start_ms": 2000, "end_ms": 4000},
+                       *[{"clip_id": str(c.id), "video_id": str(c.video_id)} for c in clips]],
+        title="Rim", description=None, point_x=0, point_y=0, point_z=1,
+        normal_x=None, normal_y=None, normal_z=None, camera_json=None,
+    )
+    entries = {pin.id: SimpleNamespace(public_id="pin", video_public_id="a")}
+    public_clips = {c.website_clip_id: c for c in clips}
+    default = _default_focus(
+        annotations=[pin], annotation_entries_by_internal_id=entries, clip_entries=public_clips,
+        clips_by_uuid=by_id, videos_by_uuid=videos,
+    )
+    assert (default.video_id, default.seek_ms, default.clip_id) == ("a", 2000, "a1" if include_matching_clip else None)
+    inputs = dict(
+        annotations=[pin], annotations_by_website_id={"pin": pin}, clips=clips, clips_by_uuid=by_id,
+        clips_by_website_id=public_clips, videos=[a, b], videos_by_uuid=videos,
+        videos_by_stable_id={"a": a, "b": b}, seek_ms=None, video_id=None,
+    )
+    focus = _resolve_focus(annotation_id=annotation_id, clip_id=None, **inputs)
+    assert focus.source == ("annotation" if annotation_id else "default")
+    assert focus.selected_clip is (a1 if include_matching_clip else None)
+    assert (focus.selected_video, focus.seek_ms, focus.start_ms, focus.end_ms) == (a, 2000, 2000, 4000)
+    explicit = _resolve_focus(annotation_id=None, clip_id="b1", **inputs)
+    assert (explicit.selected_video, explicit.selected_clip, explicit.start_ms, explicit.end_ms) == (b, b1, 6000, 9000)
+    manifest = SimpleNamespace(
+        annotations_by_internal_id=entries,
+        videos_by_public_id={"a": SimpleNamespace(internal_id=a.id), "b": SimpleNamespace(internal_id=b.id)},
+    )
+    response = _annotation_response(pin, by_id, manifest)
+    assert response.video_id == "a"
+    assert response.related_clip_ids == list(public_clips)
+    entries[pin.id].video_public_id = "b"
+    with pytest.raises(PublicEvidenceNotFoundError):
+        _annotation_response(pin, by_id, manifest)

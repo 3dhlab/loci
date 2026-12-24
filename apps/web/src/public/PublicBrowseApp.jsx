@@ -535,8 +535,34 @@ export default function PublicBrowseApp() {
     if (returnScrollRestoredRef.current || loading || objectsLoading || searchLoading || (activeSearchQuery && !hasSearched)) return
     const scrollY = Number(window.history.state?.readerScrollY)
     if (!Number.isFinite(scrollY)) return
-    returnScrollRestoredRef.current = true
-    window.requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, scrollY), behavior: 'auto' }))
+    // The first layout can still be shorter than the saved position. Wait
+    // for a reachable, stable offset and yield immediately to manual input.
+    const top = Math.max(0, scrollY)
+    const deadline = performance.now() + 2000
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+    let frame
+    let reached = false
+    function cleanup() {
+      window.cancelAnimationFrame(frame)
+      for (const event of events) window.removeEventListener(event, finish)
+    }
+    function finish() {
+      returnScrollRestoredRef.current = true
+      cleanup()
+    }
+    function restore() {
+      const expired = performance.now() >= deadline
+      if (reached && Math.abs(window.scrollY - top) < 1) return finish()
+      if (expired || document.documentElement.scrollHeight - window.innerHeight >= top) {
+        window.scrollTo({ top, behavior: 'instant' })
+        reached = true
+      }
+      if (expired) return finish()
+      frame = window.requestAnimationFrame(restore)
+    }
+    for (const event of events) window.addEventListener(event, finish, { passive: true })
+    frame = window.requestAnimationFrame(restore)
+    return cleanup
   }, [loading, objectsLoading, searchLoading, activeSearchQuery, hasSearched])
 
 

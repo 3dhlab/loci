@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {currentRecording, recordingPage, withRecordings} from './recordings.js'
+import {annotationClip, currentRecording, recordingPage, withRecordings} from './recordings.js'
 import {clipCard,findClipForTime} from './clipCard.js'
 import {readerCitation} from './readerCitation.js'
 
@@ -117,4 +117,30 @@ test('a bad initial identity or known overrun fails before any alternate request
     change(page)
     await assert.rejects(withRecordings(page,()=>assert.fail()),/Recording details/)
   }
+})
+
+test('an opening range survives a failed alternate and older metadata without pin IDs', async () => {
+  const initial = response('landing')
+  initial.focus = { object_id: 'item', video_id: 'landing', source: 'annotation', annotation_id: 'pin' }
+  initial.selected_annotation = initial.annotations[0]
+  const page = await withRecordings(initial, () => { throw new Error('offline') })
+  assert.equal(page.rangeLanding, true)
+  assert.equal(page.selected_annotation.video_id, 'landing')
+  assert.deepEqual(page.annotations[0].related_clip_ids, [])
+  assert.equal(initial.annotations[0].video_id, undefined)
+  initial.selected_annotation.video_id = 'two'
+  await assert.rejects(withRecordings(initial, response), /Recording details/)
+})
+
+test('a clip link retains access to a different range-only recording', async () => {
+  const initial = response('two')
+  initial.focus.source = 'clip'
+  initial.selected_annotation = initial.annotations[0]
+  initial.selected_annotation.video_id = 'landing'
+  const page = await withRecordings(initial, response)
+  const byId = new Map(page.clips.map(c => [c.id, c]))
+  assert.equal(annotationClip(page.selected_annotation, byId), undefined)
+  assert.equal(annotationClip({ ...page.selected_annotation, video_id: 'two' }, byId).id, 'clip-two')
+  assert.equal(recordingPage(page, 'landing', 10).playback.video_id, 'landing')
+  assert.equal(page.playback.video_id, 'two')
 })

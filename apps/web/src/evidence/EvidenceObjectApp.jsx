@@ -1,4 +1,4 @@
-import { currentRecording, recordingPage, withRecordings } from '../reader/recordings'
+import { annotationClip, currentRecording, recordingPage, withRecordings } from '../reader/recordings'
 import { displayedPassage, emptyHolds, passageHolds } from '../reader/passageFollow'
 import { readerCitation } from '../reader/readerCitation'
 import { buildPassageSelection, passageSegments, retainPassageSelection } from '../reader/passage'
@@ -758,7 +758,7 @@ function clipWindowLabel(clip) {
 // multi-clip moment auto-advances clip 1 -> clip 2 -> ... then stops after the
 // final clip (skipping any gap between clips). Falls back to the annotation's own
 // [start,end] window when it has no published clips.
-function buildMomentPlaybackClips(annotation, clipMap, page) {
+function buildMomentPlaybackClips(annotation, clipMap, page, { opening = false } = {}) {
   const rule = reviewedAlternative(clipAlternatives, page, annotation, clipMap)
   const related = guidedClipIds(annotation?.related_clip_ids || [], rule)
     .map((clipId) => clipMap.get(clipId))
@@ -770,11 +770,15 @@ function buildMomentPlaybackClips(annotation, clipMap, page) {
     }))
     .filter((clip) => clip.endMs === null || clip.endMs > clip.startMs)
   if (related.length) {
-    return related
+    if (!opening || !annotation.video_id) return related
+    // A range without a matching clip plays alone. The complete sequence
+    // stays available when the reader explicitly chooses another recording.
+    const index = related.findIndex(window => clipMap.get(window.id).video_id === annotation.video_id)
+    if (index >= 0) return related.slice(index)
   }
   const startMs = Math.max(0, Math.floor(Number(annotation?.start_ms || 0)))
   const endMs = Number.isFinite(Number(annotation?.end_ms)) ? Math.floor(Number(annotation.end_ms)) : null
-  return endMs !== null && endMs > startMs ? [{ id: annotation?.id || 'moment', startMs, endMs }] : []
+  return endMs !== null && endMs > startMs ? [{ id: null, startMs, endMs }] : []
 }
 
 function transcriptVisibilityPadding(container) {
@@ -1168,7 +1172,7 @@ export default function EvidenceObjectApp() {
       const initialSeekMs = Number.isFinite(handoff?.seekMs)
         ? handoff.seekMs
         : Number(payload?.playback?.seek_ms || 0)
-      const hydrateAnnotationSelection = Boolean(handoff?.annotationId || route.params.annotation || route.params.clip)
+      const hydrateAnnotationSelection = Boolean(payload.rangeLanding || handoff?.annotationId || route.params.annotation || route.params.clip)
       const canonicalUrl = !routeHasFocusedMoment && payload?.focus?.source === 'default'
         ? stripEvidenceFocusParams(payload?.canonical_url)
         : payload?.canonical_url
@@ -1181,7 +1185,7 @@ export default function EvidenceObjectApp() {
       setCurrentMs(initialSeekMs)
       selectAnnotationWithCamera(hydrateAnnotationSelection ? resolveHydratedAnnotationId(payload, handoff?.annotationId || route.params.annotationContext) : '')
       setActiveClipId(hydrateAnnotationSelection ? payload?.focus?.clip_id || payload?.selected_clip?.id || '' : '')
-      setMomentSource(handoff?.source || payload?.focus?.source || 'default')
+      setMomentSource(payload.rangeLanding ? 'annotation' : handoff?.source || payload?.focus?.source || 'default')
     } catch (error) {
       if (requestId !== pageRequest.current) return
       setPage(null)
@@ -1380,7 +1384,7 @@ export default function EvidenceObjectApp() {
     const momentItems = annotations.map((annotation) => {
       const related = Array.isArray(annotation.related_clip_ids) ? annotation.related_clip_ids : []
       related.forEach((clipId) => referencedClipIds.add(clipId))
-      const firstClip = related.map((clipId) => clipMap.get(clipId)).find(Boolean) || null
+      const firstClip = annotationClip(annotation, clipMap)
       const startMs = Number(firstClip?.start_ms ?? annotation.start_ms ?? 0)
       const endMs = Number(firstClip?.end_ms ?? annotation.end_ms ?? startMs)
       return {
@@ -1412,8 +1416,8 @@ export default function EvidenceObjectApp() {
   // Moment pips for the linked transport (curated moments only, not auto clips).
   const studioMomentMarkers = useMemo(
     () => studioRailItems.filter(item => item.kind === 'moment' &&
-      currentRecording(page, clipMap.get(item.clipId))),
-    [studioRailItems, page, clipMap]
+      currentRecording(page, clipMap.get(item.clipId) || annotationMap.get(item.annotationId))),
+    [studioRailItems, page, clipMap, annotationMap]
   )
 
   // Each explicit selection guides the live camera. Playback updates keep its pose.
@@ -1485,7 +1489,7 @@ export default function EvidenceObjectApp() {
   const visibleSequenceActiveClipId = resolvedActiveClip?.id
     || normalizeQueryValue(page?.focus?.clip_id)
     || normalizeQueryValue(page?.selected_clip?.id)
-    || (visibleClipSequence.length === 1 ? visibleClipSequence[0]?.id || '' : '')
+    || (visibleClipSequence.length === 1 && currentRecording(page, visibleClipSequence[0]) ? visibleClipSequence[0]?.id || '' : '')
 
   useEffect(() => {
     if (!playbackMatchedClip || playbackMatchedClip.id === activeClipId) {
@@ -1730,7 +1734,8 @@ export default function EvidenceObjectApp() {
     const rule = reviewedAlternative(clipAlternatives, page, annotationMap.get(intent.annotationId), clipMap)
     const index = playlist.indexOf(intent.clipId)
     const card = selectedClip && clipCard(selectedClip, Math.max(0, index), page, clipTitles, intent.title, versionLabel(selectedClip.id, rule))
-    const recording = page.recordings?.get(selectedClip?.video_id) || page
+    const recordingId = selectedClip?.video_id || annotationMap.get(intent.annotationId)?.video_id
+    const recording = page.recordings?.get(recordingId) || page
     const selection = buildPassageSelection({
       segments: recording.transcript?.segments || [],
       timeline: page.citation_attribution_timeline || page.citationAttributionTimeline || [],
@@ -1792,14 +1797,14 @@ export default function EvidenceObjectApp() {
 
   useEffect(() => {
     if (!page?.object || page.switched) return
-    if (!routeHasFocusedMoment && !handoff?.annotationId) {
+    if (!routeHasFocusedMoment && !handoff?.annotationId && !page.rangeLanding) {
       setReaderSelectionSnapshot(previous => retainPassageSelection(previous, page.object.id))
       return
     }
-    const annotation = (handoff?.annotationId || route.params.annotation || route.params.clip)
+    const annotation = (page.rangeLanding || handoff?.annotationId || route.params.annotation || route.params.clip)
       ? annotationMap.get(resolveHydratedAnnotationId(page, handoff?.annotationId || route.params.annotationContext)) : null
     const clip = route.params.clip ? clipMap.get(route.params.clip)
-      : (annotation?.related_clip_ids || []).map(id => clipMap.get(id)).find(Boolean)
+      : annotationClip(annotation, clipMap)
     const focus = clip || annotation || page.focus || {}
     selectReaderPassage({
       startMs: focus.start_ms ?? page.playback?.seek_ms ?? 0, endMs: focus.end_ms,
@@ -2055,7 +2060,7 @@ export default function EvidenceObjectApp() {
       }
     }
 
-    if (!routeHasFocusedMoment) {
+    if (!routeHasFocusedMoment && !page.rangeLanding) {
       return null
     }
 
@@ -2063,7 +2068,7 @@ export default function EvidenceObjectApp() {
       seekMs: Math.max(0, Number(focusSeekMs || 0)),
       autoplay: false
     }
-  }, [focusSeekMs, handoff, page?.playback?.video_stream_url, page?.switched, routeHasFocusedMoment])
+  }, [focusSeekMs, handoff, page?.playback?.video_stream_url, page?.switched, page?.rangeLanding, routeHasFocusedMoment])
 
   function playbackRequestSettled(target, request) {
     if (!target || !request) {
@@ -2425,9 +2430,12 @@ export default function EvidenceObjectApp() {
     }
 
     initialMomentPlaybackHandledRef.current = true
+    if (page?.rangeLanding && selectedAnnotation) {
+      armMomentPlayback(buildMomentPlaybackClips(selectedAnnotation, clipMap, page, { opening: true }), 0)
+    }
     pendingPlaybackRef.current = initialPlaybackRequest
     focusVideoMoment(initialPlaybackRequest.seekMs, initialPlaybackRequest.autoplay)
-  }, [activeClipId, handoff, initialPlaybackRequest, route.params.annotation, route.params.clip, selectedAnnotation?.id])
+  }, [activeClipId, handoff, initialPlaybackRequest, route.params.annotation, route.params.clip, selectedAnnotation, armMomentPlayback, clipMap, page])
 
   const handleAnnotationSelection = useCallback((annotationId, { preserveCamera = false } = {}) => {
     const annotation = annotationMap.get(annotationId)
@@ -2435,7 +2443,7 @@ export default function EvidenceObjectApp() {
       return
     }
 
-    const nextClip = (annotation.related_clip_ids || []).map((clipId) => clipMap.get(clipId)).find(Boolean) || null
+    const nextClip = annotationClip(annotation, clipMap)
     selectReaderPassage({ startMs: nextClip?.start_ms ?? annotation.start_ms, endMs: nextClip?.end_ms ?? annotation.end_ms, annotationId: annotation.id, clipId: nextClip?.id, title: annotation.title })
     setTranscriptAutoFollow(true)
     setSelectedSearchResultId('')
@@ -2444,8 +2452,8 @@ export default function EvidenceObjectApp() {
     setMomentSource('annotation')
     // Play ONLY this moment's clip sequence (single clip stops at its end;
     // multi-clip auto-advances then stops) — Studio only.
-    armMomentPlayback(buildMomentPlaybackClips(annotation, clipMap, page), 0)
-    if (!switchRecording(nextClip?.video_id, nextClip?.start_ms, true)) {
+    armMomentPlayback(buildMomentPlaybackClips(annotation, clipMap, page, { opening: true }), 0)
+    if (!switchRecording(nextClip?.video_id || annotation.video_id, nextClip?.start_ms ?? annotation.start_ms, true)) {
       focusVideoMoment(nextClip?.start_ms ?? annotation.start_ms, true)
     }
   }, [annotationMap, armMomentPlayback, clipMap, focusVideoMoment, selectAnnotationWithCamera, selectReaderPassage, page, switchRecording])

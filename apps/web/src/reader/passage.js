@@ -48,7 +48,7 @@ export function buildPassageSelection({ segments, timeline, videoId, startMs, en
   if (!rows.length) return null
   // Preserve complete published lines, but keep a clip's replay and citation
   // inside its approved window even when a subtitle spans a picture edit.
-  const bounded = clipId && finite(startMs) !== null && finite(endMs) > finite(startMs)
+  const bounded = (clipId || annotationId) && finite(startMs) !== null && finite(endMs) > finite(startMs)
   const start = bounded ? finite(startMs) : Math.min(...rows.map(row => Number(row.start_ms)))
   const end = bounded ? finite(endMs) : Math.max(...rows.map(lineEnd))
   const participantPairs = holdAttribution ? [] : passageParticipantPairs(timeline, videoId, start, end)
@@ -62,7 +62,7 @@ export function buildPassageSelection({ segments, timeline, videoId, startMs, en
     rawWindow: { startMs: finite(startMs), endMs: finite(endMs) },
     participantPairs, attribution,
     provenance: { label: 'Published transcript', qualification: 'Attribution follows the published session timeline.' },
-    url: buildUrl({ source: clipId ? 'clip' : 'video', clipId, videoId, seekMs: start, annotationId }),
+    url: buildUrl({ source: clipId ? 'clip' : annotationId ? 'annotation' : 'video', clipId, videoId, seekMs: start, annotationId }),
   }
 }
 

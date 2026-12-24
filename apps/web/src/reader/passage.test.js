@@ -105,3 +105,11 @@ test('clip pins preserve both route identities and point pins preserve the recor
   assert.equal(point.url.clipId, null)
   assert.equal(point.url.seekMs, 1000)
 })
+
+test('an unlinked annotation keeps its own bounds when subtitles cross both edges', () => {
+  const result = select({ startMs: 550, endMs: 800, annotationId: 'rim', buildUrl: focus => focus })
+  assert.deepEqual([result.startMs, result.endMs], [550, 800])
+  assert.equal(result.url.source, 'annotation')
+  assert.equal(result.url.annotationId, 'rim')
+  assert.equal(result.url.seekMs, 550)
+})

@@ -231,6 +231,7 @@ class PublicEvidencePlaybackResponse(BaseModel):
 
 class PublicEvidenceAnnotationResponse(BaseModel):
     id: str
+    video_id: str | None = None
     title: str
     description: str | None = None
     start_ms: int = Field(ge=0)

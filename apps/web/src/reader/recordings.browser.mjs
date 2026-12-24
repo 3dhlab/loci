@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import { startReaderFixture, routeReaderDevelopmentApi } from './readerFixtureServer.mjs'
 
 let mismatch = false
+let rangeFirst = false
 const fixture = await startReaderFixture(0, (data, params) => {
   const first = data.playback.video_id
   const second = 'synthetic-video-b'
@@ -15,6 +16,22 @@ const fixture = await startReaderFixture(0, (data, params) => {
     data.playback.duration_ms = null
     data.transcript = null
     if (mismatch) data.model.model_url = '/different.glb'
+  }
+  if (rangeFirst) {
+    const pin = data.annotations[0]
+    const clip = data.clips[1]
+    const alternate = params.video_id === second
+    Object.assign(pin, { video_id: first, end_ms: 4000, related_clip_ids: [clip.id] })
+    data.annotations = [pin]
+    data.clips = [clip]
+    if (!alternate) {
+      data.selected_annotation = pin
+      Object.assign(data.focus, { annotation_id: pin.id, seek_ms: 2000, start_ms: 2000, end_ms: 4000 })
+      Object.assign(data.playback, { seek_ms: 2000, window_end_ms: 4000 })
+    } else {
+      data.transcript = { video_id: second, segments: [{ start_ms: 6000, end_ms: 9000, text: 'Alternate interpretation' }] }
+      data.citation_attribution_timeline = [{ ...data.citation_attribution_timeline[0], video_id: second, speaker_label: 'Alternate Speaker' }]
+    }
   }
   return data
 })
@@ -58,6 +75,43 @@ try {
   await pin.tap()
   await waitForSource(false)
   assert.equal(await chips.count(), 1)
+  mismatch = false
+  rangeFirst = true
+  page.setDefaultTimeout(7000)
+  const checkCitation = async alternate => {
+    const bar = page.locator('.reader-inline-passage')
+    await bar.getByRole('button', { name: 'Cite', exact: true }).click()
+    const dialog = page.locator('.reader-citation[open] textarea')
+    const text = await dialog.inputValue()
+    assert.match(text, alternate ? /Alternate Speaker/ : /Synthetic Speaker/)
+    assert.match(text, alternate ? /00:06–00:09/ : /00:02–00:04/)
+    assert.match(text, alternate ? /clip=synthetic-clip-b/ : /annotation=synthetic-annotation-01/)
+    assert.doesNotMatch(text, alternate ? /Synthetic Speaker/ : /Alternate Speaker|clip=synthetic-clip-b/)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  for (const suffix of ['', '&annotation=synthetic-annotation-01']) {
+    await page.goto(url + suffix)
+    await chips.first().waitFor()
+    assert.equal(await chips.count(), 1)
+    assert.equal(await chips.first().getAttribute('aria-pressed'), 'false')
+    await page.waitForFunction(() => {
+      const video = document.querySelector('video')
+      return video && !video.currentSrc.includes('alternate=1') && Math.abs(video.currentTime - 2) < 0.1
+    }, null, { timeout: 7000 })
+    await checkCitation(false)
+    await chips.first().tap()
+    await waitForSource(true)
+    await checkCitation(true)
+    await pin.tap()
+    await waitForSource(false)
+    await page.waitForFunction(() => {
+      const video = document.querySelector('video')
+      return video.paused && video.currentTime > 3.8 && video.currentTime <= 4
+    }, null, { timeout: 7000 })
+    await checkCitation(false)
+  }
+  console.log('PASS object and annotation entry, opening range, explicit B clip, return to A, bounded playback and citations')
   assert.deepEqual(errors, [])
   console.log('PASS 390×844 recording switch and return, captions, stable canvas and unavailable alternate')
 } finally {

@@ -182,8 +182,7 @@ def _default_focus(
         annotation_entry = annotation_entries_by_internal_id.get(annotation.id)
         video = videos_by_uuid.get(annotation.video_id)
         if annotation_entry is not None and video is not None:
-            related_clips = _annotation_related_clips(annotation, clips_by_uuid)
-            selected_clip = related_clips[0] if related_clips else None
+            selected_clip = annotation_focus_clip(annotation, clips_by_uuid)
             selected_clip_id = None
             if selected_clip is not None and isinstance(selected_clip.website_clip_id, str):
                 normalized_clip_id = selected_clip.website_clip_id.strip()
@@ -220,7 +219,15 @@ def _default_focus(
     return None
 
 
-def _annotation_related_clips(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> list[Clip]:
+def annotation_focus_clip(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> Clip | None:
+    """Keep the opening range on its own recording. Other clips remain explicit choices."""
+    return next(
+        (clip for clip in annotation_related_clips(annotation, clips_by_uuid) if clip.video_id == annotation.video_id),
+        None,
+    )
+
+
+def annotation_related_clips(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> list[Clip]:
     candidate_ids: list[UUID] = []
     if annotation.clip_id is not None:
         candidate_ids.append(annotation.clip_id)

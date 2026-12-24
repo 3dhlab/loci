@@ -33,7 +33,9 @@ function validateRecording(row, id, page, streams) {
 
 export async function withRecordings(page, fetchRecording) {
   const clips = page?.clips || []
-  if (clips.every(c => c.video_id == null)) return page // legacy single recording
+  const pins = page?.annotations || []
+  const pinIds = pins.map(pin => pin.video_id).filter(identified)
+  if (!pinIds.length && clips.every(c => c.video_id == null)) return page // legacy single recording
   const initial = page.playback?.video_id
   requireMatch(identified(page.object?.id) && identified(page.model?.model_url) &&
     identified(initial) && clips.every(c => identified(c.video_id)))
@@ -52,7 +54,8 @@ export async function withRecordings(page, fetchRecording) {
 
   // The landing recording may have no published clips. Reserve its stream first.
   add(page, initial)
-  const ids = new Set(clips.map(c => c.video_id))
+  // A range-only recording also needs to be reachable from a direct clip link.
+  const ids = new Set([...clips.map(c => c.video_id), ...pinIds])
   ids.delete(initial)
   for (const id of ids) {
     try {
@@ -62,20 +65,35 @@ export async function withRecordings(page, fetchRecording) {
       continue
     }
   }
-  const result = { ...page, ...recordings.get(initial), recordings, citation_attribution_timeline: timeline }
+  const selected = page.selected_annotation
+  const isOpening = selected && ['annotation', 'default'].includes(page.focus.source)
+  if (isOpening && selected.video_id != null) requireMatch(selected.video_id === initial)
+  // Older servers identify the opening recording only through the resolved focus.
+  const opening = isOpening && !selected.video_id ? { ...selected, video_id: initial } : selected
+  const annotations = opening === selected ? pins : pins.map(pin => pin.id === opening.id ? opening : pin)
+  const rangeLanding = Boolean(isOpening && !page.focus.clip_id && !page.selected_clip &&
+    opening.related_clip_ids?.length && !clips.some(c => c.video_id === initial && opening.related_clip_ids.includes(c.id)))
+  const result = { ...page, ...recordings.get(initial), recordings, citation_attribution_timeline: timeline,
+    annotations, selected_annotation: opening, rangeLanding }
   if (recordings.size === ids.size + 1) return result
 
   const available = clips.filter(c => recordings.has(c.video_id))
   const allowed = new Set(available.map(c => c.id))
-  // Drop pins whose entire sequence failed, so they cannot fall back to an unrelated timestamp.
+  // Keep a verified range when its alternate fails. Never seek a missing source on another clock.
   function availablePin(pin) {
+    if (pin?.video_id && !recordings.has(pin.video_id)) return null
     if (!pin?.related_clip_ids?.length) return pin
     const related = pin.related_clip_ids.filter(id => allowed.has(id))
-    return related.length ? { ...pin, related_clip_ids: related } : null
+    return related.length || pin.video_id ? { ...pin, related_clip_ids: related } : null
   }
-  return { ...result, clips: available, annotations: (page.annotations || []).map(availablePin).filter(Boolean),
-    selected_annotation: availablePin(page.selected_annotation),
+  return { ...result, clips: available, annotations: annotations.map(availablePin).filter(Boolean),
+    selected_annotation: availablePin(opening),
     recordingNotice: 'Some recordings are unavailable. Other recordings still play.' }
+}
+
+export function annotationClip(pin, clipMap) {
+  return (pin?.related_clip_ids || []).map(id => clipMap.get(id))
+    .find(clip => clip && (!pin.video_id || clip.video_id === pin.video_id))
 }
 
 export function currentRecording(page, clip) {
@@ -86,7 +104,7 @@ export function recordingPage(page, videoId, start) {
   const source = page.recordings.get(videoId)
   requireMatch(source && within(start, source.playback.duration_ms))
   // Keep the object, geometry, annotations and authored order by reference.
-  return { ...page, ...source, switched: true, selected_annotation: null, selected_clip: null,
+  return { ...page, ...source, switched: true, rangeLanding: false, selected_annotation: null, selected_clip: null,
     focus: { source: 'video', object_id: page.object.id, video_id: videoId, seek_ms: start, start_ms: start },
     playback: { ...source.playback, seek_ms: start, window_start_ms: start, window_end_ms: source.playback.duration_ms ?? null } }
 }
