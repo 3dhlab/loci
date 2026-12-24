@@ -5,7 +5,7 @@
 | Published research reader | [60 seconds](hosted-walkthrough.mp4?raw=1) | [Browse, compare and cite](hosted-walkthrough.md) | [WebVTT](hosted-walkthrough.vtt) |
 | Generated 3D Model editor | [33 seconds](demo-authoring/loci-demo-authoring.mp4?raw=1) | [Prepare an annotation](demo-authoring/transcript.md) | [WebVTT](demo-authoring/loci-demo-authoring.vtt) |
 
-Unlock Digital recorded both tours in December 2026. The silent MP4 files use H.264 at 25 frames per second. Instructions and pointer highlights accompany the screen recordings. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) links the versioned videos with their guides.
+Unlock Digital recorded both tours in December 2026. The silent MP4 files use H.264 at 25 frames per second. Instructions and pointer highlights accompany the screen recordings. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) embeds GitHub video attachments and links the versioned downloads and timed guides.
 
 ## Research presentation
 
@@ -19,4 +19,4 @@ The [editor recording](demo-authoring/README.md) uses the Lab’s generated demo
 
 ## Updating the tours
 
-Record the published reader in a fresh browser session and the authoring console with generated data. Show the actual state changes, including model readiness and the reviewed time bounds. Verify credits and permissions before recording. Replace each movie, GIF, still, WebVTT and timed guide together. Check the repository homepage and documentation links, decode both files to the end, and review the first, middle and last frames against the instructions. Previous editions remain in Git history.
+Record the published reader in a fresh browser session and the authoring console with generated data. Show the actual state changes, including model readiness and the reviewed time bounds. Verify credits and permissions before recording. Refresh both inline attachments and verify signed-out playback and seeking on desktop and mobile. Replace each movie, GIF, still, WebVTT and timed guide together. Check the repository homepage and documentation links, decode both files to the end, and review the first, middle and last frames against the instructions. Previous editions remain in Git history.

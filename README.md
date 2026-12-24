@@ -33,9 +33,9 @@ Open [localhost:8080/public](http://localhost:8080/public), select **Demo cube**
 
 [Explore the research collection](https://loci.threedeezy.com/public). In this one-minute tour, follow a point on Horse Rider across two recordings and cite the passage you want.
 
-[![Watch the reader tour showing the project filter, Headdress and the citation dialog](docs/media/hosted-walkthrough-preview.gif)](docs/media/hosted-walkthrough.mp4?raw=1)
+https://github.com/user-attachments/assets/e1b5f267-0180-45db-8472-9802d00251b0
 
-[Play or download the MP4](docs/media/hosted-walkthrough.mp4?raw=1) · [Reader guide](docs/media/hosted-walkthrough.md) · [Timed description](docs/media/hosted-walkthrough.vtt)
+[Download MP4](docs/media/hosted-walkthrough.mp4?raw=1) · [Reader guide](docs/media/hosted-walkthrough.md) · [Timed guide](docs/media/hosted-walkthrough.vtt)
 
 Recording and editing by **Unlock Digital**. The presentation and depicted research retain [separate permissions](docs/media/README.md).
 
@@ -43,9 +43,9 @@ Recording and editing by **Unlock Digital**. The presentation and depicted resea
 
 Place a point on the generated cube, review two recordings and check a draft exchanged with an agent. This 33-second console tour uses generated examples and simulated API responses.
 
-[![Watch the annotation sequence and draft exchange in the demo editor](docs/media/demo-authoring/preview.gif)](docs/media/demo-authoring/loci-demo-authoring.mp4?raw=1)
+https://github.com/user-attachments/assets/30f54428-067e-47f9-a58f-d83a9d094233
 
-[Play or download the MP4](docs/media/demo-authoring/loci-demo-authoring.mp4?raw=1) · [Editor guide](docs/demo-authoring.md) · [Timed description](docs/media/demo-authoring/transcript.md) · [Credits](docs/media/demo-authoring/README.md)
+[Download MP4](docs/media/demo-authoring/loci-demo-authoring.mp4?raw=1) · [Editor guide](docs/demo-authoring.md) · [Timed guide](docs/media/demo-authoring/transcript.md) · [Credits](docs/media/demo-authoring/README.md)
 
 The **3D Humanities Lab** created the generated cube demonstration. **Unlock Digital** recorded this edition. Both tours use visual instructions and are silent.
 

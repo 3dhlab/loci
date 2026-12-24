@@ -10,7 +10,7 @@ This silent example uses the real 3D Model editor with two generated recording e
 | 00:03–00:06 | Choose Capture point on model and click the cube surface. |
 | 00:06–00:12 | Add the range. Enter a clip title, speaker and caption language. |
 | 00:12–00:16 | Open Exchange a draft and export a private JSON copy. |
-| 00:16–00:18 | Paste the revision with a second source. The offline checker has verified its structure and timing. |
+| 00:16–00:18 | Paste the checked draft. The second source uses prepared, simulated responses. The stock demo starts with one recording. |
 | 00:18–00:21 | Check the draft against the loaded model and recordings. Review both speakers in order. |
 | 00:21–00:25 | Load the revision as a new annotation. |
 | 00:25–00:27 | Trim the second clip to end at 7850 milliseconds. |
