@@ -1,4 +1,4 @@
-import { Suspense, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Html, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Box3, Spherical, SRGBColorSpace, Vector3 } from 'three'
@@ -7,6 +7,7 @@ import BrandMotion from './BrandMotion'
 import ModelViewerErrorBoundary from './ModelViewerErrorBoundary'
 import { computeAnnotationFitView } from '../lib/focusCamera'
 import { modelCameraClipPlanes, modelWorldBounds } from '../lib/modelCameraClipPlanes'
+import { ORBIT_DAMPING, readerFrameDamping } from '../lib/readerInertia'
 
 const MARKER_OFFSET = 0.018
 const LABEL_OFFSET = 0.045
@@ -297,8 +298,8 @@ function WebGLContextMonitor({ onContextLost, onContextRestored }) {
   return null
 }
 
-function ClickableModel({ modelUrl, placementMode, onSurfacePick, onReady }) {
-  const { scene } = useGLTF(modelUrl)
+function ClickableModel({ modelUrl, placementMode, onSurfacePick, onReady, framed, controlsRef, onGeometryReady }) {
+  const { scene, parser } = useGLTF(modelUrl)
   const clonedScene = useMemo(() => createManagedSceneClone(scene), [scene])
 
   useEffect(() => {
@@ -328,12 +329,58 @@ function ClickableModel({ modelUrl, placementMode, onSurfacePick, onReady }) {
     })
   }, [clonedScene])
 
-  useEffect(() => {
-    const animationFrameId = window.requestAnimationFrame(() => {
-      onReady?.()
+  const invalidate = useThree(state => state.invalidate)
+  const readyHandler = useRef(onReady)
+  readyHandler.current = onReady
+  useLayoutEffect(() => {
+    let frame = 0
+    if (!onGeometryReady) {
+      frame = window.requestAnimationFrame(() => readyHandler.current?.())
+      return () => window.cancelAnimationFrame(frame)
+    }
+    // Mount and fit the real geometry first. A large scan may be entirely
+    // outside the initial camera's frustum until its authored view is applied.
+    onGeometryReady(true)
+    if (!framed) return
+    let delivered = false
+    const restore = []
+    const expectedTexture = parser?.json?.materials?.some(m =>
+      m.pbrMetallicRoughness?.baseColorTexture != null ||
+      m.extensions?.KHR_materials_pbrSpecularGlossiness?.diffuseTexture != null)
+    clonedScene.traverse(mesh => {
+      if (!mesh.isMesh) return
+      const previous = mesh.onAfterRender
+      mesh.onAfterRender = function (renderer, world, camera, geometry, material, group) {
+        previous?.call(this, renderer, world, camera, geometry, material, group)
+        if (delivered || frame) return
+        const gl = renderer.getContext()
+        if (gl.isContextLost() || !renderer.domElement.isConnected ||
+            renderer.info.render.triangles < 1) return
+        // A textureless model can be deliberately vertex-coloured. For a
+        // textured model verify decoded pixels and the GPU texture on this draw.
+        const map = material.map
+        if ((expectedTexture || map) && !(map?.image?.width > 0 && map.image.height > 0 &&
+            gl.isTexture(renderer.properties.get(map)?.__webglTexture))) return
+        if (gl.getError() !== gl.NO_ERROR) return
+        frame = window.requestAnimationFrame(() => {
+          frame = 0
+          if (gl.isContextLost() || !renderer.domElement.isConnected) return
+          if (!controlsRef.current?.enabled || !renderer.domElement.clientWidth) {
+            invalidate()
+            return
+          }
+          delivered = true
+          readyHandler.current?.()
+        })
+      }
+      restore.push(() => { mesh.onAfterRender = previous })
     })
-    return () => window.cancelAnimationFrame(animationFrameId)
-  }, [clonedScene, modelUrl, onReady])
+    invalidate()
+    return () => {
+      window.cancelAnimationFrame(frame)
+      restore.forEach(reset => reset())
+    }
+  }, [clonedScene, controlsRef, framed, invalidate, onGeometryReady, parser])
 
   return (
     <primitive
@@ -615,7 +662,117 @@ function computeCameraPose({ camera, controls, normalizedCameraView, focusAnnota
   return null
 }
 
+// In-place evidence focus. Keep the existing orbit radius, lens and tilt.
+// Pan parallel to the image plane. Turn only for a pin facing away.
+const upAxis = new Vector3(0, 1, 0)
+const shortestArc = radians => Math.atan2(Math.sin(radians), Math.cos(radians))
+
+function annotationShift(camera, controls, annotation) {
+  const xyz = focusAnnotationPoint(annotation)
+  if (!xyz) return null
+  const target = controls.target.clone()
+  const offset = camera.position.clone().sub(target)
+  const orbit = new Spherical().setFromVector3(offset)
+  if (!(orbit.radius > 0)) return null
+  const point = new Vector3(...xyz)
+  const surface = focusAnnotationNormal(annotation)
+  let turn = 0
+  if (surface) {
+    const normal = new Vector3(...surface).normalize()
+    const facing = normal.dot(camera.position.clone().sub(point).normalize())
+    const horizontal = Math.hypot(normal.x, normal.z)
+    if (horizontal > 0.1 && facing < 0.25) {
+      const delta = shortestArc(Math.atan2(normal.x, normal.z) - orbit.theta)
+      // Keep an oblique view of the object, avoiding a jump to a head-on view.
+      turn = Math.sign(delta) * Math.max(0, Math.abs(delta) - Math.PI / 4)
+    }
+  }
+  const back = offset.clone().normalize().applyAxisAngle(upAxis, turn)
+  const right = new Vector3().crossVectors(upAxis, back).normalize()
+  const up = new Vector3().crossVectors(back, right)
+  const relative = point.sub(target)
+  const depth = Math.max(camera.near, orbit.radius - relative.dot(back))
+  const halfHeight = depth * Math.tan(camera.getEffectiveFOV() * Math.PI / 360)
+  const beyond = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
+  const pan = right.multiplyScalar(beyond(relative.dot(right), halfHeight * camera.aspect * 0.32))
+    .addScaledVector(up, beyond(relative.dot(up), halfHeight * 0.40))
+  return { target, offset, pan, turn }
+}
+
+function useAnnotationFraming({ enabled, viewKey, ready, reducedMotion, camera, controlsRef, targetRef, normalizedCameraView, focusAnnotation, paused }) {
+  const { invalidate } = useThree()
+  const initialized = useRef(false)
+  const focused = useRef('')
+  const flight = useRef(null)
+
+  // Drei updates OrbitControls at priority -1. Compensate for slow frames only
+  // during that update. Pointer input and annotation flights retain their tuning.
+  useFrame((_, delta) => {
+    const controls = controlsRef.current
+    if (enabled && controls?.enableDamping) controls.dampingFactor = readerFrameDamping(delta)
+  }, -2)
+  useFrame(() => {
+    if (enabled && controlsRef.current) controlsRef.current.dampingFactor = ORBIT_DAMPING
+  }, -0.5)
+
+  const apply = (controls, move, progress) => {
+    controls.target.copy(move.target).addScaledVector(move.pan, progress)
+    camera.position.copy(move.offset).applyAxisAngle(upAxis, move.turn * progress).add(controls.target)
+    camera.lookAt(controls.target)
+    controls.update()
+    invalidate()
+  }
+
+  useLayoutEffect(() => {
+    const controls = controlsRef.current
+    if (!enabled || !ready || !controls) return
+    if (!initialized.current) {
+      const home = computeCameraPose({ camera, controls, normalizedCameraView, targetRef })
+      if (!home) return
+      controls.target.set(...home.target)
+      camera.position.set(...home.position)
+      camera.near = home.near
+      camera.far = home.far
+      camera.updateProjectionMatrix()
+      controls.update()
+      initialized.current = true
+      invalidate()
+    }
+    const id = focusAnnotation?.id ? viewKey : ''
+    if (focused.current === id) return
+    focused.current = id
+    flight.current = null
+    if (!id) return
+    const move = annotationShift(camera, controls, focusAnnotation)
+    if (!move || (!move.turn && move.pan.lengthSq() < 1e-12)) return
+    if (reducedMotion) apply(controls, move, 1)
+    else {
+      flight.current = { ...move, start: performance.now(), duration: move.turn ? 480 : 300 }
+      invalidate()
+    }
+  })
+
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!enabled || !ready || !controls) return
+    const cancel = () => { flight.current = null }
+    controls.addEventListener('start', cancel)
+    return () => controls.removeEventListener('start', cancel)
+  }, [enabled, ready, controlsRef])
+
+  useFrame(() => {
+    const move = flight.current
+    if (!move || !controlsRef.current) return
+    if (!ready) { flight.current = null; return }
+    if (paused) return
+    const t = reducedMotion ? 1 : Math.min(1, (performance.now() - move.start) / move.duration)
+    apply(controlsRef.current, move, t * t * (3 - 2 * t))
+    if (t >= 1) flight.current = null
+  })
+}
+
 function CameraController({
+  preserveAnnotationZoom = false, framed, reducedMotion, paused,
   appliedCameraView,
   focusAnnotation,
   controlsRef,
@@ -631,7 +788,11 @@ function CameraController({
   const appliedKeyRef = useRef('')
   const normalizedCameraView = useMemo(() => normalizeCameraView(appliedCameraView), [appliedCameraView])
 
+  useAnnotationFraming({ enabled: preserveAnnotationZoom, viewKey, ready: framed, reducedMotion, camera,
+    controlsRef, targetRef, normalizedCameraView, focusAnnotation, paused })
+
   useEffect(() => {
+    if (preserveAnnotationZoom) return
     const nextKey = `${JSON.stringify(normalizedCameraView)}::${viewKey}`
     if (appliedKeyRef.current === nextKey) {
       return
@@ -676,7 +837,7 @@ function CameraController({
     })
 
     return () => window.cancelAnimationFrame(animationFrameId)
-  }, [camera, controlsRef, focusAnnotation, normalizedCameraView, onCameraViewChange, targetRef, viewKey, preserveCameraOnSelection, smoothMotion, desiredPoseRef, poseVersionRef])
+  }, [preserveAnnotationZoom, camera, controlsRef, focusAnnotation, normalizedCameraView, onCameraViewChange, targetRef, viewKey, preserveCameraOnSelection, smoothMotion, desiredPoseRef, poseVersionRef])
 
   return (
     <OrbitControls
@@ -686,7 +847,7 @@ function CameraController({
       enableRotate={true}
       enableZoom={true}
       enableDamping={smoothMotion}
-      dampingFactor={0.08}
+      dampingFactor={ORBIT_DAMPING}
       onChange={() => {
         updateCameraClipPlanesForModel(camera, targetRef.current)
         if (typeof onCameraViewChange !== 'function' || !controlsRef.current) {
@@ -729,6 +890,7 @@ function StudioCameraMotion({ enabled, controlsRef, hasFocus, desiredPoseRef, po
   // never pause the motion — only real user changes do.
   useEffect(() => {
     if (!enabled) {
+      homeRef.current = null
       return undefined
     }
     const controls = controlsRef.current
@@ -1015,6 +1177,7 @@ function ViewerHelp({ onOpenChange }) {
 
 function ModelCanvas({
   modelUrl,
+  lightScale = 1,
   modelTransform,
   defaultCameraView,
   annotations,
@@ -1033,6 +1196,8 @@ function ModelCanvas({
   emptyTitle = 'No 3D model',
   emptyMessage = 'Upload or select a .glb model to begin.',
   onSceneReadyChange,
+  onViewerFailure,
+  preserveAnnotationZoom = false,
   onSurfacePick,
   onTransformChange,
   onCameraViewChange,
@@ -1077,7 +1242,8 @@ function ModelCanvas({
   const pinRegistryRef = useRef(new Map())
   const desiredPoseRef = useRef(null)
   const poseVersionRef = useRef(0)
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.(REDUCED_MOTION_MEDIA_QUERY).matches))
+  const [framed, setFramed] = useState(false)
   const [sceneReady, setSceneReady] = useState(false)
   const [canvasResetKey, setCanvasResetKey] = useState(0)
   const [contextStatus, setContextStatus] = useState('')
@@ -1212,7 +1378,7 @@ function ModelCanvas({
   // camera_json is intentionally NOT used for focus framing — it was the source of
   // stale/over-tight views that clipped tall objects with tall geometry.
   // With no focus, the idle default view is still honored.
-  const resolvedAppliedCameraView = focusAnnotation?.id ? null : defaultCameraView
+  const resolvedAppliedCameraView = !preserveAnnotationZoom && focusAnnotation?.id ? null : defaultCameraView
   const hasFocus = Boolean(focusAnnotation?.id)
   const ambientMotionActive = Boolean(enableAmbientMotion && !prefersReducedMotion && sceneReady)
   const pinFadeActive = Boolean(fadePinsWhenAway && sceneReady)
@@ -1308,6 +1474,7 @@ function ModelCanvas({
           onError={() => {
             setStalled(false)
             setViewerError(true)
+            onViewerFailure?.()
           }}
           onReset={() => {
             setViewerError(false)
@@ -1328,10 +1495,10 @@ function ModelCanvas({
           }}
         >
           <color attach="background" args={[resolvedBackgroundColor]} />
-          <ambientLight intensity={1.05} />
-          <hemisphereLight intensity={0.95} groundColor="#c8b49a" color="#fff6eb" />
-          <directionalLight position={[5, 6, 6]} intensity={1.35} />
-          <directionalLight position={[-4, 3, -4]} intensity={0.55} />
+          <ambientLight intensity={1.05 * lightScale} />
+          <hemisphereLight intensity={0.95 * lightScale} groundColor="#c8b49a" color="#fff6eb" />
+          <directionalLight position={[5, 6, 6]} intensity={1.35 * lightScale} />
+          <directionalLight position={[-4, 3, -4]} intensity={0.55 * lightScale} />
           <WebGLContextMonitor
             onContextLost={() => {
               setContextStatus('lost')
@@ -1351,6 +1518,9 @@ function ModelCanvas({
                   modelUrl={modelUrl}
                   placementMode={placementMode}
                   onSurfacePick={onSurfacePick}
+                  controlsRef={orbitControlsRef}
+                  onGeometryReady={preserveAnnotationZoom ? setFramed : undefined}
+                  framed={framed}
                   onReady={() => {
                     setContextStatus('')
                     setSceneReady(true)
@@ -1368,19 +1538,23 @@ function ModelCanvas({
             />
           </group>
             <CameraController
+              preserveAnnotationZoom={preserveAnnotationZoom}
+              framed={framed}
+              paused={viewerHelpOpen || suspendAmbientMotion}
+              reducedMotion={prefersReducedMotion}
               appliedCameraView={resolvedAppliedCameraView}
               focusAnnotation={focusAnnotation}
               preserveCameraOnSelection={preserveCameraOnSelection && sceneReady}
               controlsRef={orbitControlsRef}
               onCameraViewChange={handleCameraViewUpdate}
               targetRef={modelGeometryRef}
-              viewKey={`${cameraViewKey}:${focusAnnotation?.id || 'none'}:${sceneReady ? 'ready' : 'loading'}`}
+              viewKey={preserveAnnotationZoom ? cameraViewKey : `${cameraViewKey}:${focusAnnotation?.id || 'none'}:${sceneReady ? 'ready' : 'loading'}`}
               smoothMotion={ambientMotionActive}
               desiredPoseRef={desiredPoseRef}
               poseVersionRef={poseVersionRef}
             />
             <StudioCameraMotion
-              enabled={ambientMotionActive}
+              enabled={ambientMotionActive && !(preserveAnnotationZoom && hasFocus)}
               controlsRef={orbitControlsRef}
               hasFocus={hasFocus}
               desiredPoseRef={desiredPoseRef}
@@ -1398,7 +1572,7 @@ function ModelCanvas({
 
       {showViewerHelp && !showLoadingOverlay && !viewerError ? <ViewerHelp onOpenChange={setViewerHelpOpen} /> : null}
 
-      {showStalledOverlay ? (
+      {onViewerFailure ? null : showStalledOverlay ? (
         <ModelLoadingOverlay
           active={true}
           interactive={true}

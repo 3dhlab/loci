@@ -160,7 +160,7 @@ import {
   isLocatorLikeTitle,
 } from './citationAttribution.js'
 
-const FORMATS = ['apa', 'chicago', 'harvard', 'turabian']
+const FORMATS = ['apa', 'chicago', 'harvard', 'mla']
 // Tokens that must NEVER appear in copyable citations (raw media / private).
 const LEAK_TOKENS = [
   '.mp4', '_FINAL', '_gdFINAL', '_semantic4k', 'sha256', '/media/', '/var/lib/',
@@ -221,12 +221,12 @@ test('named speaker + annotation moment: speaker is source identity, moment+obje
     assert.ok(out[f].includes("A synthetic example statement"), `${f} missing moment title`)
     assertNoLeak(out[f], f)
   }
-  assert.ok(out.apa.startsWith('Example, Morgan. (2025, February 8). '), out.apa)
-  assert.ok(out.apa.includes('[Published moment, 03:07]'), out.apa)
+  assert.ok(out.apa.startsWith('Example, M. (2025, February 8). '), out.apa)
+  assert.ok(out.apa.includes('[Video, 03:07]'), out.apa)
   assert.ok(out.apa.includes('Loci.'), out.apa)
-  assert.ok(out.chicago.startsWith('Morgan Example.'), out.chicago)
-  assert.ok(out.harvard.startsWith("Example, Morgan (February 8, 2025) 'A synthetic example statement, Synthetic Large Model'"), out.harvard)
-  assert.ok(out.turabian.startsWith('Morgan Example.'), out.turabian)
+  assert.ok(out.chicago.startsWith('Example, Morgan.'), out.chicago)
+  assert.ok(out.harvard.startsWith("Example, M. 2025. A synthetic example statement, Synthetic Large Model."), out.harvard)
+  assert.ok(out.mla.startsWith('Example, Morgan.'), out.mla)
 })
 
 // ---- Scenario B: speakerless transcript time at 00:00 ----
@@ -255,13 +255,13 @@ test('speakerless transcript at 00:00: title starts from object, never "Transcri
     assertNoLeak(out[f], f)
   }
   // APA is title-led (object), no author, n.d. for the missing date; time is a locator.
-  assert.ok(out.apa.startsWith('Synthetic Vessel. (n.d.). '), out.apa)
-  assert.ok(out.apa.includes('[Timestamp focus, 00:00]'), out.apa)
-  // Harvard uses the platform as source identity when the speaker is unavailable.
-  assert.ok(out.harvard.startsWith("Loci (no date) 'Synthetic Vessel'"), out.harvard)
-  // Chicago/Turabian: no leading speaker sentence -> starts with the quoted object title.
-  assert.ok(out.chicago.startsWith('"Synthetic Vessel.'), out.chicago)
-  assert.ok(out.turabian.startsWith('"Synthetic Vessel.'), out.turabian)
+  assert.ok(out.apa.startsWith('Synthetic Vessel [Video, 00:00]. (n.d.). '), out.apa)
+  assert.ok(out.apa.includes('[Video, 00:00]'), out.apa)
+  // An anonymous reference starts with the work and keeps the platform.
+  assert.ok(out.harvard.startsWith("Synthetic Vessel. no date."), out.harvard)
+  // Chicago/MLA: no leading speaker sentence -> starts with the quoted object title.
+  assert.ok(out.chicago.startsWith('“Synthetic Vessel.'), out.chicago)
+  assert.ok(out.mla.startsWith('“Synthetic Vessel.'), out.mla)
 })
 
 // ---- Scenario C: Synthetic speaker speakerless boundary gap (date known, speaker not) ----
@@ -283,15 +283,14 @@ test('Synthetic speaker speakerless boundary gap: object/platform identity, date
   const out = Object.fromEntries(FORMATS.map((f) => [f, buildFormattedEvidenceCitation(f, input)]))
   for (const f of FORMATS) {
     assert.ok(out[f].includes('Synthetic Sculpture (Study Model)'), `${f} missing object title`)
-    assert.ok(!out[f].includes('01:30 - 01:45') || out[f].includes('Time: 01:30 - 01:45') || out[f].includes(', 01:30 - 01:45]'),
-      `${f} window should appear only as a locator, not the title`)
+    assert.equal(out[f].split('01:30–01:45').length, 2, f + ' needs exactly one locator')
     assert.ok(!/^["A-Za-z].*(InventedSpeakerA|InventedSpeakerB)/.test(out[f]), `${f} invented a speaker`)
     assert.ok(out[f].includes('Loci'), `${f} missing platform`)
     assertNoLeak(out[f], f)
   }
   // Object leads; recorded date preserved; speaker absent.
-  assert.ok(out.apa.startsWith('Synthetic Sculpture (Study Model). (2025, February 23). '), out.apa)
-  assert.ok(out.harvard.startsWith("Loci (February 23, 2025) 'Synthetic Sculpture (Study Model)'"), out.harvard)
+  assert.ok(out.apa.startsWith('Synthetic Sculpture (Study Model) [Video, 01:30–01:45]. (2025, February 23). '), out.apa)
+  assert.ok(out.harvard.startsWith("Synthetic Sculpture (Study Model). 2025."), out.harvard)
   assert.ok(out.chicago.includes('Recorded February 23, 2025.'), out.chicago)
 })
 
@@ -315,7 +314,47 @@ test('no raw filename / storage path / private field leaks in any citation outpu
   for (const f of FORMATS) {
     assertNoLeak(buildFormattedEvidenceCitation(f, input), f)
   }
-  // Plain text also demotes the transcript locator from the title lead.
-  assert.ok(buildPlainTextEvidenceCitation(input).startsWith('Synthetic Container.'),
-    buildPlainTextEvidenceCitation(input))
+  const plain = buildPlainTextEvidenceCitation(input)
+  assert.match(plain, /“Synthetic Container\.”/)
+  assert.doesNotMatch(plain, /Transcript 02:10|A short spoken excerpt/)
+})
+
+test('a recorded contribution has one time range and link in each style', () => {
+  const input = {
+    speakerLabel: 'Mary Jane Example', speakerAuthorName: 'Example, Mary Jane',
+    objectTitle: 'Vessel', momentTitle: 'Clip 3 · The rim',
+    recordedDate: 'March 2, 2025', apaRecordedDate: '2025, March 2',
+    timeLabel: '01:15–01:31', accessDate: 'December 21, 2026',
+    excerpt: 'Private spoken words', collectionName: 'Synthetic Details only', canonicalUrl: 'https://example.org/e?clip=a',
+  }
+  const expected = {
+    apa: 'Example, M. J. (2025, March 2). The rim, Vessel [Video, 01:15–01:31]. Loci.',
+    chicago: 'Example, Mary Jane. “The rim, Vessel.” Loci. Recorded March 2, 2025. Video, 01:15–01:31.',
+    harvard: 'Example, M. J. 2025. The rim, Vessel. [Online video]. Loci. 01:15–01:31. [Accessed 21 December 2026]. Available from:',
+    mla: 'Example, Mary Jane. “The rim, Vessel.” Loci, 2 Mar. 2025, 01:15–01:31.',
+  }
+  for (const [style, text] of Object.entries(expected)) {
+    assert.equal(buildFormattedEvidenceCitation(style, input), text + ' ' + input.canonicalUrl)
+  }
+})
+
+test('a comma before an office in a display credit does not imply a family name', () => {
+  const speakerLabel = 'Avery Morgan, Curator of Collections'
+  for (const style of FORMATS) {
+    const ref = buildFormattedEvidenceCitation(style, {
+      speakerLabel, speakerAuthorName: speakerLabel, objectTitle: 'Bowls', timeLabel: '00:45'
+    })
+    assert.ok(ref.startsWith(speakerLabel + '.'))
+  }
+})
+
+test('a display-only credit keeps its order and diacritics without guessing a family name', () => {
+  for (const style of FORMATS) {
+    const ref = buildFormattedEvidenceCitation(style, {
+      speakerLabel: 'Àlàdé Example', momentTitle: 'Search result passage', objectTitle: 'Mask',
+      excerpt: 'A long excerpt', timeLabel: '00:09', canonicalUrl: 'https://example.org/?t=9',
+    })
+    assert.ok(ref.startsWith('Àlàdé Example.'))
+    assert.doesNotMatch(ref, /Search result passage|excerpt|undefined|Retrieved|Accessed/)
+  }
 })

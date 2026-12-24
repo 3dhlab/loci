@@ -161,7 +161,7 @@ export default function StudioSearch({
   const groupCountLabel = (shown, total) => (total > shown ? `showing ${shown} of ${total}` : `${total}`)
 
   return (
-    <section className="studio-search" aria-label="Search moments">
+    <section className="studio-search" aria-label="Search transcripts">
       <form
         className="studio-search-form"
         role="search"
@@ -178,9 +178,9 @@ export default function StudioSearch({
           onClear={resetResults}
           inputRef={inputRef}
           token={null}
-          placeholder="Search moments in this object or across the collection"
+          placeholder="Search transcripts here or across the collection"
           clearLabel="Clear search"
-          inputProps={{ 'aria-label': 'Search moments', enterKeyHint: 'search' }}
+          inputProps={{ 'aria-label': 'Search transcripts', enterKeyHint: 'search' }}
         />
       </form>
 
@@ -205,12 +205,12 @@ export default function StudioSearch({
                 ? 'Searching…'
                 : error
                   ? error
-                  : `${totalMatched} moment${totalMatched === 1 ? '' : 's'} for “${submittedQuery}”`}
+                  : `${totalMatched} passage${totalMatched === 1 ? '' : 's'} for “${submittedQuery}”`}
             </p>
           </div>
 
           {!loading && !error && totalMatched === 0 ? (
-            <p className="studio-search-empty muted">No moments found for “{submittedQuery}”.</p>
+            <p className="studio-search-empty muted">No passages found for “{submittedQuery}”.</p>
           ) : null}
 
           {/* Single scroll container for both groups — no nested per-group

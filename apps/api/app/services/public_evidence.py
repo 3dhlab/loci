@@ -43,7 +43,13 @@ from app.schemas.public import (
 )
 from app.services.media_clips import clip_poster_path_for_video
 from app.services.media_transcode import video_playback_path
-from app.services.publication_manifest import PublicationManifestBuildInput, PublicationManifestV1, build_publication_manifest
+from app.services.publication_manifest import (
+    PublicationManifestBuildInput,
+    PublicationManifestV1,
+    annotation_focus_clip,
+    annotation_related_clips,
+    build_publication_manifest,
+)
 from app.services.public_media_cache import model_cache_token, video_cache_token
 from app.services.public_media_paths import resolve_public_media_file
 from app.services.object_model_variants import lookup_public_delivery_capability
@@ -169,7 +175,8 @@ def build_public_evidence_page(
     )
 
     selected_annotation_response = (
-        _annotation_response(resolved.selected_annotation, clips_by_uuid) if resolved.selected_annotation is not None else None
+        _annotation_response(resolved.selected_annotation, clips_by_uuid, publication_manifest)
+        if resolved.selected_annotation is not None else None
     )
     selected_clip_response = _clip_detail_response(object_row.name, resolved.selected_clip) if resolved.selected_clip is not None else None
     citation_attribution = _citation_attribution_response(db, resolved)
@@ -226,8 +233,8 @@ def build_public_evidence_page(
         ),
         selected_annotation=selected_annotation_response,
         selected_clip=selected_clip_response,
-        annotations=[_annotation_response(annotation, clips_by_uuid) for annotation in annotations],
-        clips=[_clip_summary_response(object_row.name, clip) for clip in clips],
+        annotations=[_annotation_response(annotation, clips_by_uuid, publication_manifest) for annotation in annotations],
+        clips=[_clip_summary_response(object_row.name, clip, publication_manifest) for clip in clips],
         transcript=(
             PublicEvidenceTranscriptResponse(
                 video_id=resolved.selected_video.stable_video_id,
@@ -334,12 +341,11 @@ def _resolve_focus(
         selected_video = videos_by_uuid.get(annotation.video_id)
         if selected_video is None:
             raise PublicEvidenceNotFoundError("Published video not found for this annotation")
-        related_clip = _annotation_related_clips(annotation, clips_by_uuid)[:1]
         return ResolvedEvidenceFocus(
             source="annotation",
             selected_video=selected_video,
             selected_annotation=annotation,
-            selected_clip=related_clip[0] if related_clip else None,
+            selected_clip=annotation_focus_clip(annotation, clips_by_uuid),
             seek_ms=annotation.start_ms,
             start_ms=annotation.start_ms,
             end_ms=annotation.end_ms,
@@ -380,12 +386,11 @@ def _resolve_focus(
         selected_video = videos_by_uuid.get(annotation.video_id)
         if selected_video is None:
             raise PublicEvidenceNotFoundError("Published evidence is unavailable for this object")
-        related_clip = _annotation_related_clips(annotation, clips_by_uuid)[:1]
         return ResolvedEvidenceFocus(
             source="default",
             selected_video=selected_video,
             selected_annotation=annotation,
-            selected_clip=related_clip[0] if related_clip else None,
+            selected_clip=annotation_focus_clip(annotation, clips_by_uuid),
             seek_ms=annotation.start_ms,
             start_ms=annotation.start_ms,
             end_ms=annotation.end_ms,
@@ -487,12 +492,17 @@ def _public_annotations(db: Session, object_id: UUID) -> list[ObjectModelAnnotat
 
 
 def _public_clips(db: Session, object_id: UUID) -> list[Clip]:
+    return public_clips_for_objects(db, [object_id])
+
+
+def public_clips_for_objects(db: Session, object_ids: list[UUID]) -> list[Clip]:
+    """Use the reader's delivery checks for every item on a bounded gallery page."""
     clip_rows = db.execute(
         select(Clip)
         .join(Video, Video.id == Clip.video_id)
         .join(Object, Object.id == Video.object_id)
         .where(
-            Object.id == object_id,
+            Object.id.in_(object_ids),
             Object.is_published.is_(True),
             Object.is_embed_ready.is_(True),
             Video.is_published.is_(True),
@@ -549,8 +559,17 @@ def _transcript_segments(db: Session, transcript_id: UUID) -> list[Segment]:
 def _annotation_response(
     annotation: ObjectModelAnnotation,
     clips_by_uuid: dict[UUID, Clip],
+    manifest: PublicationManifestV1,
 ) -> PublicEvidenceAnnotationResponse:
+    recording = None
+    if len(manifest.videos_by_public_id) > 1:
+        entry = manifest.annotations_by_internal_id.get(annotation.id)
+        video = manifest.videos_by_public_id.get(entry.video_public_id) if entry else None
+        if video is None or video.internal_id != annotation.video_id:
+            raise PublicEvidenceNotFoundError("Published recording not found for this annotation")
+        recording = entry.video_public_id
     return PublicEvidenceAnnotationResponse(
+        video_id=recording,
         id=_normalized_nonempty_string(annotation.website_annotation_id, "Published annotation not found for this object"),
         title=annotation.title,
         description=_optional_nonempty_string(annotation.description),
@@ -565,15 +584,30 @@ def _annotation_response(
         camera=_camera_payload(annotation.camera_json),
         related_clip_ids=[
             _normalized_nonempty_string(clip.website_clip_id, "Published clip not found for this object")
-            for clip in _annotation_related_clips(annotation, clips_by_uuid)
+            for clip in annotation_related_clips(annotation, clips_by_uuid)
             if clip.website_clip_id is not None
         ],
     )
 
 
-def _clip_summary_response(object_name: str, clip: Clip) -> PublicEvidenceClipSummaryResponse:
+def _clip_summary_response(
+    object_name: str, clip: Clip, manifest: PublicationManifestV1,
+) -> PublicEvidenceClipSummaryResponse:
+    public_id = _normalized_nonempty_string(clip.website_clip_id, "Published clip not found for this object")
+    recording = None
+    if len(manifest.videos_by_public_id) > 1:
+        # Only a clip and recording jointly admitted to this object's public
+        # manifest may advertise their association. Never expose a storage UUID.
+        entry = manifest.clips_by_public_id.get(public_id)
+        if entry is None or entry.internal_id != clip.id:
+            raise PublicEvidenceNotFoundError("Published clip not found for this object")
+        video = manifest.videos_by_public_id.get(entry.video_public_id)
+        if video is None or video.internal_id != clip.video_id:
+            raise PublicEvidenceNotFoundError("Published recording not found for this clip")
+        recording = entry.video_public_id
     return PublicEvidenceClipSummaryResponse(
-        id=_normalized_nonempty_string(clip.website_clip_id, "Published clip not found for this object"),
+        id=public_id,
+        video_id=recording,
         title=_clip_title(object_name, clip),
         start_ms=clip.start_ms,
         end_ms=clip.end_ms,
@@ -612,33 +646,6 @@ def _camera_payload(camera_payload: dict | None) -> CameraViewPayload | None:
         return None
 
 
-def _annotation_related_clips(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> list[Clip]:
-    candidate_ids: list[UUID] = []
-    if annotation.clip_id is not None:
-        candidate_ids.append(annotation.clip_id)
-
-    playlist = annotation.playlist_json if isinstance(annotation.playlist_json, list) else []
-    for entry in playlist:
-        if not isinstance(entry, dict) or not entry.get("clip_id"):
-            continue
-        try:
-            candidate_ids.append(UUID(str(entry["clip_id"])))
-        except ValueError:
-            continue
-
-    related_clips: list[Clip] = []
-    seen: set[UUID] = set()
-    for candidate_id in candidate_ids:
-        if candidate_id in seen:
-            continue
-        clip = clips_by_uuid.get(candidate_id)
-        if clip is None:
-            continue
-        seen.add(candidate_id)
-        related_clips.append(clip)
-    return related_clips
-
-
 def _unique_annotation_for_clip(
     clip: Clip,
     annotations: list[ObjectModelAnnotation],
@@ -647,7 +654,7 @@ def _unique_annotation_for_clip(
     matching_annotations = [
         annotation
         for annotation in annotations
-        if any(related_clip.id == clip.id for related_clip in _annotation_related_clips(annotation, clips_by_uuid))
+        if any(related_clip.id == clip.id for related_clip in annotation_related_clips(annotation, clips_by_uuid))
     ]
 
     if len(matching_annotations) == 1:

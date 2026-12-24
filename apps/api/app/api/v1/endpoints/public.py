@@ -38,11 +38,12 @@ from app.core.config import settings
 from app.core.customer_keys import resolve_customer_key
 from app.core.rate_limit import SUBSCRIBE_RATE_LIMIT_POLICY, enforce_rate_limit
 from app.db.session import get_db
-from app.models.entities import CorpusPhrase, Object, ObjectModel, ObjectModelAnnotation, Project, Segment, Subscriber, Transcript, TranscriptSource, Video, VideoStatus, VisualWindowDescription
+from app.models.entities import Clip, CorpusPhrase, Object, ObjectModel, ObjectModelAnnotation, Project, Segment, Subscriber, Transcript, TranscriptSource, Video, VideoStatus, VisualWindowDescription
 from app.schemas.public import (
     PublicEvidencePageResponse,
     PublicObjectModelAnnotationResponse,
     PublicObjectModelResponse,
+    PublicGalleryObjectResponse,
     PublicObjectPageResponse,
     PublicObjectPreviewResponse,
     PublicObjectResponse,
@@ -75,6 +76,7 @@ from app.services.public_media_delivery import (
 )
 from app.services.public_evidence import (
     build_public_evidence_page,
+    public_clips_for_objects,
     PublicEvidenceConflictError,
     PublicEvidenceNotFoundError,
 )
@@ -229,7 +231,9 @@ def _published_suggest_project_ids_stmt():
     )
 
 
-def _public_object_evidence_urls(db: Session, objects: list[Object]) -> dict[UUID, str | None]:
+def _public_object_evidence_urls(
+    db: Session, objects: list[Object], *, counts: dict[UUID, tuple[int, int]] | None = None,
+) -> dict[UUID, str | None]:
     if not objects:
         return {}
 
@@ -265,6 +269,13 @@ def _public_object_evidence_urls(db: Session, objects: list[Object]) -> dict[UUI
     ).scalars().all():
         annotations_by_object_id.setdefault(annotation.object_id, []).append(annotation)
 
+    clips_by_object_id: dict[UUID, list[Clip]] = {}
+    if counts is not None:
+        owners = {v.id: oid for oid, rows in videos_by_object_id.items() for v in rows}
+        for clip in public_clips_for_objects(db, object_ids):
+            if clip.video_id in owners:
+                clips_by_object_id.setdefault(owners[clip.video_id], []).append(clip)
+
     evidence_urls: dict[UUID, str | None] = {}
     for obj in objects:
         publication_manifest = build_publication_manifest(
@@ -273,9 +284,11 @@ def _public_object_evidence_urls(db: Session, objects: list[Object]) -> dict[UUI
                 model=models_by_object_id.get(obj.id),
                 videos=videos_by_object_id.get(obj.id, []),
                 annotations=annotations_by_object_id.get(obj.id, []),
-                clips=[],
+                clips=clips_by_object_id.get(obj.id, []),
             )
         )
+        if counts is not None and publication_manifest is not None:
+            counts[obj.id] = (len(publication_manifest.annotations_by_public_id), len(publication_manifest.clips_by_public_id))
         evidence_urls[obj.id] = publication_manifest.object_entry.evidence_url if publication_manifest is not None else None
 
     return evidence_urls
@@ -588,11 +601,13 @@ def list_public_objects(project_id: UUID | None = Query(default=None), db: Sessi
 @router.get("/objects/page", response_model=PublicObjectPageResponse)
 def list_public_objects_page(
     page: int = Query(default=1, ge=1, le=100000),
-    page_size: int = Query(default=3, ge=3, le=3),
+    page_size: int = Query(default=3, ge=3, le=12),
     project_id: UUID | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> PublicObjectPageResponse:
     """Return one bounded page of published browse objects."""
+    if page_size not in (3, 12):
+        raise HTTPException(status_code=422, detail="Page size must be 3 or 12")
     stmt = _public_objects_page_stmt(project_id)
     count_stmt = select(func.count()).select_from(stmt.order_by(None).subquery())
     total = db.execute(count_stmt).scalar_one()
@@ -602,13 +617,19 @@ def list_public_objects_page(
     objects = db.execute(
         stmt.offset((effective_page - 1) * page_size).limit(page_size)
     ).scalars().all()
-    evidence_urls = _public_object_evidence_urls(db, objects)
+    counts: dict[UUID, tuple[int, int]] = {}
+    evidence_urls = (
+        _public_object_evidence_urls(db, objects, counts=counts)
+        if page_size == 12 else _public_object_evidence_urls(db, objects)
+    )
     poster_urls = _public_object_poster_urls(db, objects)
     items = [
-        _serialize_public_object(
-            obj,
-            evidence_url=evidence_urls.get(obj.id),
-            poster_url=poster_urls.get(obj.id),
+        PublicGalleryObjectResponse(
+            **_serialize_public_object(
+                obj, evidence_url=evidence_urls.get(obj.id), poster_url=poster_urls.get(obj.id),
+            ).model_dump(),
+            annotation_count=counts[obj.id][0] if obj.id in counts else None,
+            clip_count=counts[obj.id][1] if obj.id in counts else None,
         )
         for obj in objects
     ]

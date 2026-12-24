@@ -255,3 +255,21 @@ def test_public_object_page_orders_curated_slugs_filters_unpublished_and_is_dete
     assert all(item["project_id"] == str(first_project_id) for item in filtered.json()["items"])
     assert "Hidden" not in [item["name"] for body in page_bodies for item in body["items"]]
     assert serialized_sizes == [3, 3, 3, 3]
+
+
+def test_gallery_requests_one_bounded_page_and_uses_manifest_counts(monkeypatch):
+    db = _PagedDb([_object(f"Demo object {i}") for i in range(13)])
+
+    def evidence(_db, rows, *, counts):
+        counts.update({row.id: (2, 5) for row in rows})
+        return {row.id: "/evidence/objects/demo" for row in rows}
+
+    monkeypatch.setattr(public, "_public_object_evidence_urls", evidence)
+    monkeypatch.setattr(public, "_public_object_poster_urls", lambda _db, rows: {})
+    with _client(db) as client:
+        response = client.get("/api/v1/public/objects/page?page_size=12")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_pages"] == 2
+    assert len(body["items"]) == 12
+    assert all((row["annotation_count"], row["clip_count"]) == (2, 5) for row in body["items"])

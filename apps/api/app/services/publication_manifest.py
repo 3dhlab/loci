@@ -182,8 +182,7 @@ def _default_focus(
         annotation_entry = annotation_entries_by_internal_id.get(annotation.id)
         video = videos_by_uuid.get(annotation.video_id)
         if annotation_entry is not None and video is not None:
-            related_clips = _annotation_related_clips(annotation, clips_by_uuid)
-            selected_clip = related_clips[0] if related_clips else None
+            selected_clip = annotation_focus_clip(annotation, clips_by_uuid)
             selected_clip_id = None
             if selected_clip is not None and isinstance(selected_clip.website_clip_id, str):
                 normalized_clip_id = selected_clip.website_clip_id.strip()
@@ -220,7 +219,16 @@ def _default_focus(
     return None
 
 
-def _annotation_related_clips(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> list[Clip]:
+def annotation_focus_clip(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> Clip | None:
+    """A later passage on the same recording is a separate choice."""
+    opening = (annotation.video_id, annotation.start_ms, annotation.end_ms)
+    for clip in annotation_related_clips(annotation, clips_by_uuid):
+        if (clip.video_id, clip.start_ms, clip.end_ms) == opening:
+            return clip
+    return None
+
+
+def annotation_related_clips(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> list[Clip]:
     candidate_ids: list[UUID] = []
     if annotation.clip_id is not None:
         candidate_ids.append(annotation.clip_id)

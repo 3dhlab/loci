@@ -67,26 +67,26 @@ try {
     })
 
     await page.goto(`${origin}/public`, { waitUntil: 'domcontentloaded' })
-    const grid = page.locator('.public-object-page-grid')
+    const grid = page.locator('.collection-tiles')
     await grid.waitFor({ state: 'visible' })
     await slowStarted
     for (const index of [1, 2, 3]) {
-      const card = page.locator('.public-library-card').nth(index - 1)
+      const card = page.locator('.collection-tile').nth(index - 1)
       await card.locator('h3', { hasText: `Synthetic object ${index}` }).waitFor({ state: 'visible' })
-      await card.getByRole('button', { name: `Open evidence for Synthetic object ${index}` }).waitFor({ state: 'visible' })
+      await card.getByRole('link', { name: `Open evidence for Synthetic object ${index}` }).waitFor({ state: 'visible' })
     }
-    assert.equal(await page.locator('.public-library-card').count(), 3, 'all cards remain available while a poster request is pending')
-    await page.locator('.public-library-card').nth(1).getByText('Poster unavailable').waitFor({ state: 'visible' })
-    await page.locator('.public-library-card').nth(2).getByText('Poster loading').waitFor({ state: 'visible' })
+    assert.equal(await page.locator('.collection-tile').count(), 3, 'all cards remain available while a poster request is pending')
+    await page.locator('.collection-tile').nth(1).getByText('Poster unavailable').waitFor({ state: 'visible' })
+    await page.locator('.collection-tile').nth(2).getByText('Poster loading').waitFor({ state: 'visible' })
 
-    await page.locator('.public-library-card').nth(2).getByText(/taking longer to load/).waitFor({ state: 'visible', timeout: 10000 })
-    assert.equal(await page.locator('.public-library-card').count(), 3, 'the timeout fallback does not hide object names or actions')
+    await page.locator('.collection-tile').nth(2).getByText(/taking longer to load/).waitFor({ state: 'visible', timeout: 10000 })
+    assert.equal(await page.locator('.collection-tile').count(), 3, 'the timeout fallback does not hide object names or actions')
     releaseSlow()
     await page.waitForFunction(() => {
-      const image = document.querySelector('.public-library-card:nth-child(3) .public-library-card-poster-image')
+      const image = document.querySelector('.collection-tile:nth-child(3) .public-library-card-poster-image')
       return image?.complete && image.naturalWidth > 0 && image.closest('.public-library-card-poster-frame')?.classList.contains('is-loaded')
     })
-    assert.equal(await page.locator('.public-library-card').nth(2).getByText('Poster loading').count(), 0,
+    assert.equal(await page.locator('.collection-tile').nth(2).getByText('Poster loading').count(), 0,
       'a poster that loads after timeout replaces its fallback')
     assert.deepEqual(pageErrors, [])
     await context.close()
@@ -105,21 +105,21 @@ try {
     await page.goto(`${origin}/public`, { waitUntil: 'domcontentloaded' })
     await page.getByText(`Synthetic object ${count}`, { exact: true }).waitFor({ state: 'visible' })
     await page.waitForFunction(() => [...document.querySelectorAll('.public-library-card-poster-image')].every((image) => image.complete && image.naturalWidth > 0))
-    const sizes = await page.locator('.public-object-page-grid').evaluate((node) => {
+    const sizes = await page.locator('.collection-tiles').evaluate((node) => {
       const cards = [...node.children]
       const grid = node.getBoundingClientRect()
       const cardHeights = cards.map((card) => card.getBoundingClientRect().height)
-      const actionHeight = cards[0]?.querySelector('.public-library-card-actions .search-result-button')?.getBoundingClientRect().height ?? 0
+      const actionHeight = cards[0]?.querySelector('.collection-object')?.getBoundingClientRect().height ?? 0
       const gap = parseFloat(getComputedStyle(node).rowGap) || 0
       return { gridHeight: grid.height, cardHeights, actionHeight, expectedHeight: cardHeights.reduce((sum, height) => sum + height, 0) + gap * Math.max(0, cards.length - 1) }
     })
-    assert.equal(await page.locator('.public-library-card').count(), count)
+    assert.equal(await page.locator('.collection-tile').count(), count)
     assert.ok(Math.abs(sizes.gridHeight - sizes.expectedHeight) <= 2,
       `${count} mobile cards: grid height ${sizes.gridHeight}px should match its rendered rows ${sizes.expectedHeight}px`)
     if (count === 1) {
       assert.ok(sizes.cardHeights[0] < 500,
         `one mobile card should follow its content (${sizes.cardHeights[0]}px)`)
-      assert.ok(sizes.actionHeight <= 60,
+      assert.ok(sizes.actionHeight >= 44 && sizes.actionHeight <= 250,
         `one-card action should keep its normal button height (${sizes.actionHeight}px)`)
     }
     await context.close()
@@ -187,12 +187,12 @@ try {
     assert.match(await status.textContent(), /Loading page 2/)
     const statusBox = await status.boundingBox()
     assert.ok(statusBox && statusBox.y >= 0 && statusBox.y < 844, 'mobile page-two progress stays inside the viewport after Next')
-    assert.equal(await page.locator('.public-object-page-grid .public-library-card').count(), 3, 'page-one cards remain available during refetch')
-    await page.getByRole('button', { name: 'Open evidence for Synthetic object 1' }).waitFor({ state: 'visible' })
+    assert.equal(await page.locator('.collection-tiles .collection-tile').count(), 3, 'page-one cards remain available during refetch')
+    await page.getByRole('link', { name: 'Open evidence for Synthetic object 1' }).waitFor({ state: 'visible' })
     assert.match(await page.locator('.public-object-page-announcement').textContent(), /Page 1 of 2; loading page 2/)
     assert.equal(await page.getByRole('button', { name: 'Page 1' }).getAttribute('aria-current'), 'page')
     assert.equal(await page.getByRole('button', { name: 'Page 2' }).getAttribute('aria-current'), null)
-    const spacing = await page.locator('.public-object-page-grid').evaluate((grid) => {
+    const spacing = await page.locator('.collection-tiles').evaluate((grid) => {
       const statusRect = grid.previousElementSibling.getBoundingClientRect()
       return grid.getBoundingClientRect().top - statusRect.bottom
     })

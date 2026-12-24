@@ -1283,7 +1283,9 @@ p {
   background: transparent;
 }
 
-.model-pin-callout:hover {
+/* Keep the pin's projection offset when the shared button hover rule applies. */
+.model-pin-callout:hover,
+.reader-surface button.model-pin-callout:hover {
   transform: translate(10px, -4px);
   box-shadow: none;
 }
@@ -7957,17 +7959,20 @@ button.ghost {
 }
 
 .studio-clip-sequence-track {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  gap: 0.65rem;
 }
 
 .studio-clip-chip {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 0.1rem;
+  display: grid;
+  grid-template-columns: min(32%, 8rem) minmax(0, 1fr);
+  align-items: center;
+  text-align: start;
+  min-width: 0;
+  gap: 0.7rem;
   min-height: 44px;
-  padding: 0.35rem 0.75rem;
+  padding: 0.65rem;
   border: 1px solid var(--studio-line);
   border-radius: 10px;
   background: var(--studio-surface);
@@ -7988,7 +7993,38 @@ button.ghost {
 .studio-clip-chip-label {
   font-family: var(--font-ui);
   font-size: 0.82rem;
-  font-weight: 600;
+  color: var(--studio-ink-soft);
+}
+
+.studio-clip-details {
+  display: grid;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+  font: 0.92rem/1.35 var(--font-ui);
+}
+
+.studio-clip-thumb {
+  display: grid;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.3rem;
+  background: var(--studio-bg);
+  overflow: hidden;
+}
+
+.studio-clip-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.studio-clip-thumb:has(img[hidden])::after {
+  content: '▶';
+  place-self: center;
+  color: var(--studio-ink-soft);
+}
+
+.studio-clip-chip:hover {
+  border-color: var(--studio-now);
 }
 
 .studio-clip-chip-window {
@@ -8537,6 +8573,7 @@ button.ghost {
 }
 
 .studio-transcript-line {
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns: minmax(3.6rem, auto) 1fr;
   gap: 0.75rem;
@@ -8878,6 +8915,14 @@ button.ghost {
 .studio-surface[data-studio-theme='darkroom'] .search-result-thumbnail-placeholder {
   background: #0e1720;
   color: var(--studio-ink-soft);
+}
+
+/* The object posters include their own matte. Continue it across the
+   letterbox area, retaining the full silhouettes and themed loading state. */
+.public-library-card-visual.public-library-card-poster-frame.is-loaded,
+.studio-surface .public-library-card-visual.public-library-card-poster-frame.is-loaded,
+.studio-surface[data-studio-theme='darkroom'] .public-library-card-poster-frame.is-loaded {
+  background: #f3f5f9;
 }
 
 .studio-surface .public-library-card-visual-placeholder.pending {

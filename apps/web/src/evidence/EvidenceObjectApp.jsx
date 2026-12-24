@@ -1,6 +1,16 @@
-import { guidedWindowBoundary } from '../lib/guidedWindowBoundary'
+import { annotationClip, currentRecording, matchesOpening, recordingPage, withRecordings } from '../reader/recordings'
+import { displayedPassage, emptyHolds, passageHolds } from '../reader/passageFollow'
+import { readerCitation } from '../reader/readerCitation'
+import { buildPassageSelection, passageSegments, retainPassageSelection } from '../reader/passage'
+import { publishedTranscriptVtt } from '../reader/captions'
+import { clipCard, findClipForTime, playbackClipTitle } from '../reader/clipCard'
+import clipTitles from '../reader/clipTitles.json'
+import clipAlternatives from '../reader/clipAlternatives.json'
+import { guidedClipIds, reviewedAlternative, versionLabel } from '../reader/clipAlternatives'
+import { nextClipId } from '../reader/nextClip'
+import { guidedWindowBoundary, staleGuidedFrame, waitsForRecordingEnd } from '../lib/guidedWindowBoundary'
 import { semanticFitTier } from '../lib/searchPresentation'
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import BrandLockup from '../components/BrandLockup'
 import BrandMotion from '../components/BrandMotion'
@@ -8,6 +18,7 @@ import ErrorState, { buildErrorState } from '../components/ErrorState'
 import SearchAutosuggest from '../components/SearchAutosuggest'
 import EvidenceLoadingState, { EVIDENCE_MAIN_CONTENT_ID } from './EvidenceLoadingState'
 import StudioShell from './studio/StudioShell'
+import ModelLoadStage from './studio/ModelLoadStage'
 import StudioSearch from './studio/StudioSearch'
 import { isStudioSurfaceEnabled, resolveStudioPaletteSync } from '../public/studioSurface'
 import { isSafeEvidenceUrl } from '../lib/studioSearchGrouping'
@@ -22,7 +33,7 @@ import {
 } from '../lib/evidenceMediaLoading'
 import { shouldAutoScrollOnLoad } from '../lib/evidenceScroll'
 import { resolveHydratedAnnotationId } from '../lib/evidenceSelection'
-import { PUBLIC_BROWSE_PATH, navigateToPublicBrowse, readWindowLocation } from '../lib/navigation'
+import { PUBLIC_BROWSE_PATH, navigateToPublicBrowse, navigateToUrl, readWindowLocation } from '../lib/navigation'
 import {
   normalizeQueryValue,
   normalizeFiniteNumber,
@@ -44,7 +55,7 @@ const CITATION_FORMAT_OPTIONS = [
   { id: 'apa', label: 'APA 7' },
   { id: 'chicago', label: 'Chicago' },
   { id: 'harvard', label: 'Harvard' },
-  { id: 'turabian', label: 'Turabian' }
+  { id: 'mla', label: 'MLA 9' }
 ]
 
 const LazyModelCanvas = lazy(() => import('../components/ModelCanvas'))
@@ -210,7 +221,7 @@ function parseEvidenceRoute(pathname, search) {
       requestKey: buildEvidenceRequestKey(websiteObjectId, params),
       errorState: buildErrorState(null, {
         kind: 'parse',
-        parseDetail: 'This evidence link includes conflicting moment settings.'
+        parseDetail: 'This evidence link includes conflicting playback settings.'
       })
     }
   }
@@ -223,7 +234,7 @@ function parseEvidenceRoute(pathname, search) {
       requestKey: buildEvidenceRequestKey(websiteObjectId, params),
       errorState: buildErrorState(null, {
         kind: 'parse',
-        parseDetail: 'This evidence link includes conflicting moment settings.'
+        parseDetail: 'This evidence link includes conflicting playback settings.'
       })
     }
   }
@@ -423,19 +434,6 @@ function formatFocusWindow(focus) {
   return formatClock(focus.seek_ms)
 }
 
-function truncateText(value, maxLength = 220) {
-  const normalized = collapseWhitespace(value)
-  if (!normalized) {
-    return ''
-  }
-
-  if (normalized.length <= maxLength) {
-    return normalized
-  }
-
-  return `${normalized.slice(0, Math.max(0, maxLength - 3)).trimEnd()}...`
-}
-
 function formatCitationAccessDate(value) {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) {
@@ -590,7 +588,7 @@ function focusLabel(source) {
     case 'clip':
       return 'Published clip'
     case 'annotation':
-      return 'Published moment'
+      return 'Published passage'
     case 'video':
       return 'Video context'
     case 't':
@@ -624,7 +622,7 @@ function searchSceneSupportText(result) {
     return ''
   }
 
-  return 'Visual support is available for this transcript moment.'
+  return 'Visual support is available for this transcript passage.'
 }
 
 function searchMatchBasisLine(result) {
@@ -705,6 +703,11 @@ function segmentInFocusWindow(segment, focus) {
   return segment.end_ms > windowStart && segment.start_ms < Math.max(windowStart + 1, windowEnd)
 }
 
+function posterFor(clip) {
+  if (!clip?.id) return ''
+  return resolveApiUrl(clip.poster_url || `/api/public/clips/${encodeURIComponent(clip.id)}/poster`) || ''
+}
+
 function buildClipMap(page) {
   const clipMap = new Map()
   for (const clip of page?.clips || []) {
@@ -712,8 +715,10 @@ function buildClipMap(page) {
   }
   if (page?.selected_clip?.id) {
     clipMap.set(page.selected_clip.id, {
-      ...clipMap.get(page.selected_clip.id),
-      ...page.selected_clip
+      ...page.selected_clip,
+      // The validated summary owns the recording and bounds. Detail responses
+      // can omit the recording ID or serialize it as null.
+      ...clipMap.get(page.selected_clip.id)
     })
   }
   return clipMap
@@ -750,21 +755,14 @@ function clipWindowLabel(clip) {
   return `${formatClock(clip.start_ms)} - ${formatClock(clip.end_ms)}`
 }
 
-function findClipForTime(clips, currentMs) {
-  if (!Array.isArray(clips) || !clips.length) {
-    return null
-  }
-
-  return clips.find((clip) => currentMs >= clip.start_ms && currentMs < clip.end_ms) || null
-}
-
 // P4.5 — the ordered clip windows that make up a selected moment's playback.
 // Selecting a moment plays ONLY these windows: a single clip stops at its end; a
 // multi-clip moment auto-advances clip 1 -> clip 2 -> ... then stops after the
 // final clip (skipping any gap between clips). Falls back to the annotation's own
 // [start,end] window when it has no published clips.
-function buildMomentPlaybackClips(annotation, clipMap) {
-  const related = (annotation?.related_clip_ids || [])
+function buildMomentPlaybackClips(annotation, clipMap, page, { opening = false } = {}) {
+  const rule = reviewedAlternative(clipAlternatives, page, annotation, clipMap)
+  const related = guidedClipIds(annotation?.related_clip_ids || [], rule)
     .map((clipId) => clipMap.get(clipId))
     .filter(Boolean)
     .map((clip) => ({
@@ -774,11 +772,15 @@ function buildMomentPlaybackClips(annotation, clipMap) {
     }))
     .filter((clip) => clip.endMs === null || clip.endMs > clip.startMs)
   if (related.length) {
-    return related
+    if (!opening) return related
+    // A standalone range stops at its own end. Explicit choices still see
+    // the full playlist, including later passages on the same recording.
+    const index = related.findIndex(window => matchesOpening(annotation, clipMap.get(window.id)))
+    if (index >= 0) return related.slice(index)
   }
   const startMs = Math.max(0, Math.floor(Number(annotation?.start_ms || 0)))
   const endMs = Number.isFinite(Number(annotation?.end_ms)) ? Math.floor(Number(annotation.end_ms)) : null
-  return endMs !== null && endMs > startMs ? [{ id: annotation?.id || 'moment', startMs, endMs }] : []
+  return endMs !== null && endMs > startMs ? [{ id: null, startMs, endMs }] : []
 }
 
 function transcriptVisibilityPadding(container) {
@@ -852,7 +854,7 @@ function LinkedClipSequence({ clips, activeClipId, onSelect, activeClipLabel = '
     <div className="evidence-sequence-block">
       <div className="evidence-sequence-heading">
         <span className="public-experience-eyebrow">Linked clips</span>
-        <p className="muted">Switch between published clip windows for this selected moment.</p>
+        <p className="muted">Choose a clip for this annotation.</p>
       </div>
       <div className="evidence-sequence-list" role="list" aria-label="Linked clips">
         {clips.map((clip, index) => {
@@ -981,7 +983,12 @@ export default function EvidenceObjectApp() {
   const [compactContextView, setCompactContextView] = useState('model')
   const [shouldMountModelCanvas, setShouldMountModelCanvas] = useState(false)
   const [mobileModelLoadRequested, setMobileModelLoadRequested] = useState(false)
+  const [holds, dispatchHold] = useReducer(passageHolds, emptyHolds)
+  const [readerSelectionSnapshot, setReaderSelectionSnapshot] = useState(null)
+  const admittedModelRef = useRef('')
+  const readerModelRequestRef = useRef(null)
   const [page, setPage] = useState(null)
+  const [publishedCaptionTrack, setPublishedCaptionTrack] = useState(null)
   const [loading, setLoading] = useState(!route.errorState)
   const [errorState, setErrorState] = useState(route.errorState)
   const [currentMs, setCurrentMs] = useState(0)
@@ -1000,6 +1007,10 @@ export default function EvidenceObjectApp() {
   const [activeClipId, setActiveClipId] = useState('')
   const [momentSource, setMomentSource] = useState('')
   const [citationFeedback, setCitationFeedback] = useState('')
+  const readerCitationOpen = Boolean(holds.citing)
+  const setReaderCitationOpen = useCallback((open, selection) => {
+    dispatchHold(open ? { type: 'cite', selection } : { type: 'closeCite' })
+  }, [])
   const [citationDialogOpen, setCitationDialogOpen] = useState(false)
   const [citationFormat, setCitationFormat] = useState('apa')
   const [citationAccessDate] = useState(() => formatCitationAccessDate(new Date()))
@@ -1012,6 +1023,7 @@ export default function EvidenceObjectApp() {
   const [evidenceSearchExpanded, setEvidenceSearchExpanded] = useState(false)
   const [selectedSearchResultId, setSelectedSearchResultId] = useState('')
   const [videoLoadError, setVideoLoadError] = useState('')
+  const [playbackNotice, setPlaybackNotice] = useState('')
   const [transcriptAutoFollow, setTranscriptAutoFollow] = useState(() => !Number.isFinite(route.viewState?.tScroll))
   const [evidenceSearchMeta, setEvidenceSearchMeta] = useState({
     totalResults: 0,
@@ -1036,6 +1048,9 @@ export default function EvidenceObjectApp() {
   // Playback key whose deferred media has already been activated, so a second
   // moment click during a long first fetch does not restart it.
   const mediaActivationRef = useRef('')
+  const sourceChange = useRef(null)
+  const keepCaptions = useRef(false)
+  const pageRequest = useRef(0)
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -1081,6 +1096,19 @@ export default function EvidenceObjectApp() {
   // Data Saver / constrained-iframe / iOS keep the explicit "Load 3D model"
   // gate. Replaces the prior viewport-width-only gate.
   const modelLoadPolicy = useModelLoadPolicy(page?.object?.id || '')
+  useEffect(() => {
+    const videoId = page?.playback?.video_id
+    const transcript = page?.transcript
+    const vtt = videoId && transcript?.video_id === videoId
+      ? publishedTranscriptVtt(transcript.segments) : ''
+    if (!vtt) {
+      setPublishedCaptionTrack(null)
+      return undefined
+    }
+    const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }))
+    setPublishedCaptionTrack({ videoId, url })
+    return () => URL.revokeObjectURL(url)
+  }, [page?.playback?.video_id, page?.transcript])
 
   // A new object resets the explicit load request so a freshly navigated
   // gated/high-risk object does not auto-mount off the previous tap.
@@ -1119,7 +1147,15 @@ export default function EvidenceObjectApp() {
     }
   }, [citationDialogOpen])
 
+  useLayoutEffect(() => {
+    if (keepCaptions.current && publishedCaptionTrack?.videoId === page?.playback?.video_id) {
+      const track = videoRef.current?.querySelector('track')?.track
+      if (track) track.mode = 'showing'
+    }
+  }, [publishedCaptionTrack, page?.playback?.video_id])
+
   const loadEvidencePage = useCallback(async () => {
+    const requestId = ++pageRequest.current
     if (route.errorState || !route.websiteObjectId) {
       setLoading(false)
       setErrorState(route.errorState)
@@ -1130,32 +1166,40 @@ export default function EvidenceObjectApp() {
     setErrorState(null)
 
     try {
-      const payload = await getPublicEvidencePage(route.websiteObjectId, route.params)
+      const initial = await getPublicEvidencePage(route.websiteObjectId, route.params)
+      const payload = await withRecordings(initial, video => getPublicEvidencePage(route.websiteObjectId, { video }))
+      if (requestId !== pageRequest.current) return
+      sourceChange.current = null
+      keepCaptions.current = false
       const initialSeekMs = Number.isFinite(handoff?.seekMs)
         ? handoff.seekMs
         : Number(payload?.playback?.seek_ms || 0)
-      const hydrateAnnotationSelection = Boolean(handoff?.annotationId || route.params.annotation || route.params.clip)
+      const hydrateAnnotationSelection = Boolean(payload.rangeLanding || handoff?.annotationId || route.params.annotation || route.params.clip)
       const canonicalUrl = !routeHasFocusedMoment && payload?.focus?.source === 'default'
         ? stripEvidenceFocusParams(payload?.canonical_url)
         : payload?.canonical_url
 
       lastReportedPlaybackMsRef.current = initialSeekMs
+      dispatchHold({ type: 'reset' })
+      setReaderSelectionSnapshot(null)
       setPage(payload)
       replaceEvidenceCanonicalUrl(canonicalUrl)
       setCurrentMs(initialSeekMs)
       selectAnnotationWithCamera(hydrateAnnotationSelection ? resolveHydratedAnnotationId(payload, handoff?.annotationId || route.params.annotationContext) : '')
       setActiveClipId(hydrateAnnotationSelection ? payload?.focus?.clip_id || payload?.selected_clip?.id || '' : '')
-      setMomentSource(handoff?.source || payload?.focus?.source || 'default')
+      setMomentSource(payload.rangeLanding ? 'annotation' : handoff?.source || payload?.focus?.source || 'default')
     } catch (error) {
+      if (requestId !== pageRequest.current) return
       setPage(null)
       setErrorState(buildEvidencePageErrorState(error))
     } finally {
-      setLoading(false)
+      if (requestId === pageRequest.current) setLoading(false)
     }
   }, [handoff, route.errorState, route.params.annotation, route.params.clip, route.params.t, route.params.video, route.websiteObjectId, routeHasFocusedMoment, selectAnnotationWithCamera])
 
   useEffect(() => {
     loadEvidencePage()
+    return () => { pageRequest.current++ }
   }, [loadEvidencePage])
 
   useEffect(() => {
@@ -1194,7 +1238,7 @@ export default function EvidenceObjectApp() {
     }
   }, [])
 
-  const playbackKey = `${page?.playback?.video_stream_url || ''}:${page?.playback?.seek_ms || 0}`
+  const playbackKey = page?.recordings ? page.object.id : `${page?.playback?.video_stream_url || ''}:${page?.playback?.seek_ms || 0}`
 
   useEffect(() => {
     appliedSeekKeyRef.current = ''
@@ -1212,11 +1256,15 @@ export default function EvidenceObjectApp() {
     }
 
     if (!page?.model?.model_url) {
+      admittedModelRef.current = ''
       setShouldMountModelCanvas(false)
       return undefined
     }
 
+    if (studioEnabled && admittedModelRef.current === page.model.model_url) return undefined
+
     if (modelLoadPolicy.gated) {
+      if (mobileModelLoadRequested) admittedModelRef.current = page.model.model_url
       setShouldMountModelCanvas(mobileModelLoadRequested)
       return undefined
     }
@@ -1232,6 +1280,7 @@ export default function EvidenceObjectApp() {
       if (cancelled) {
         return
       }
+      admittedModelRef.current = page.model.model_url
       setShouldMountModelCanvas(true)
     }
 
@@ -1334,17 +1383,10 @@ export default function EvidenceObjectApp() {
     // First related clip's poster (curated moment) / the clip's own poster (auto
     // clip). Prefer an explicit poster_url; else derive the public clip-poster
     // endpoint from the clip id. Resolved to an absolute URL for the API host.
-    const posterFor = (clip) => {
-      if (!clip?.id) {
-        return ''
-      }
-      const path = clip.poster_url || `/api/public/clips/${encodeURIComponent(clip.id)}/poster`
-      return resolveApiUrl(path) || ''
-    }
     const momentItems = annotations.map((annotation) => {
       const related = Array.isArray(annotation.related_clip_ids) ? annotation.related_clip_ids : []
       related.forEach((clipId) => referencedClipIds.add(clipId))
-      const firstClip = related.map((clipId) => clipMap.get(clipId)).find(Boolean) || null
+      const firstClip = annotationClip(annotation, clipMap)
       const startMs = Number(firstClip?.start_ms ?? annotation.start_ms ?? 0)
       const endMs = Number(firstClip?.end_ms ?? annotation.end_ms ?? startMs)
       return {
@@ -1353,7 +1395,8 @@ export default function EvidenceObjectApp() {
         annotationId: annotation.id,
         clipId: firstClip?.id || '',
         posterUrl: posterFor(firstClip),
-        label: annotation.title || 'Moment',
+        label: annotation.title || 'Annotation',
+        clipCount: related.filter(id => clipMap.has(id)).length,
         startMs,
         endMs,
       }
@@ -1374,22 +1417,12 @@ export default function EvidenceObjectApp() {
 
   // Moment pips for the linked transport (curated moments only, not auto clips).
   const studioMomentMarkers = useMemo(
-    () => studioRailItems.filter((item) => item.kind === 'moment'),
-    [studioRailItems]
+    () => studioRailItems.filter(item => item.kind === 'moment' &&
+      currentRecording(page, clipMap.get(item.clipId) || annotationMap.get(item.annotationId))),
+    [studioRailItems, page, clipMap, annotationMap]
   )
 
-  // The moment currently being watched, for the contextual interaction cue. Null
-  // when no moment is selected (the cue then shows only its discoverability line).
-  const studioActiveMoment = useMemo(() => {
-    if (!selectedAnnotation) {
-      return null
-    }
-    const marker = studioRailItems.find((item) => item.annotationId === selectedAnnotation.id)
-    return { title: selectedAnnotation.title, startMs: Number(marker?.startMs ?? selectedAnnotation.start_ms ?? 0) }
-  }, [selectedAnnotation, studioRailItems])
-
-  // Navigation frames this moment; direct canvas selection retains the live
-  // camera through its separate selection intent. Idle framing defaults null.
+  // Each explicit selection guides the live camera. Playback updates keep its pose.
   const studioFocusAnnotation = useMemo(
     () => (selectedAnnotationId
       ? selectedAnnotationMarkers.find((marker) => marker.id === selectedAnnotationId) || null
@@ -1404,15 +1437,13 @@ export default function EvidenceObjectApp() {
 
   // Studio P4.1 — clip windows for the selected moment (restores the published
   // multi-clip switcher inside the Studio). Empty when no moment is selected.
-  const studioClipSequence = useMemo(
-    () => relatedClipSequence.map((clip, index) => ({
-      id: clip.id,
-      label: `Clip ${index + 1}`,
-      startMs: Number(clip.start_ms || 0),
-      endMs: Number(clip.end_ms ?? clip.start_ms ?? 0),
-    })),
-    [relatedClipSequence]
-  )
+  const studioClipSequence = useMemo(() => {
+    const rule = reviewedAlternative(clipAlternatives, page, selectedAnnotation, clipMap)
+    return relatedClipSequence.map((clip, index) => ({
+      ...clipCard(clip, index, page, clipTitles, selectedAnnotation?.title, versionLabel(clip.id, rule)),
+      posterUrl: posterFor(clip),
+    }))
+  }, [relatedClipSequence, page, selectedAnnotation, clipMap])
 
   const visibleClipSequence = useMemo(() => {
     const sequenceSource = selectedAnnotation || defaultSelectedAnnotation
@@ -1423,6 +1454,14 @@ export default function EvidenceObjectApp() {
     () => (activeClipId ? clipMap.get(activeClipId) || null : null),
     [activeClipId, clipMap]
   )
+
+  const nextClip = useMemo(() => {
+    if (!studioEnabled || !selectedAnnotation || !activeClipId) return null
+    const windows = buildMomentPlaybackClips(selectedAnnotation, clipMap, page)
+    const rule = reviewedAlternative(clipAlternatives, page, selectedAnnotation, clipMap)
+    const id = nextClipId(windows, activeClipId, rule)
+    return studioClipSequence.find(card => card.id === id) || null
+  }, [studioEnabled, selectedAnnotation, activeClipId, clipMap, page, studioClipSequence])
 
   const activeSearchResult = useMemo(
     () => evidenceSearchResults.find((result) => result.segment_id === selectedSearchResultId) || null,
@@ -1443,16 +1482,19 @@ export default function EvidenceObjectApp() {
     ? page?.transcript?.segments?.[playbackSegmentIndex] || null
     : null
 
+  // A seek or an overlapping clip must not replace a selected standalone range.
+  const standaloneRange = momentSource === 'annotation' && !activeClipId && selectedAnnotation
   const playbackMatchedClip = useMemo(
-    () => findClipForTime(relatedClipSequence, currentMs),
-    [currentMs, relatedClipSequence]
+    () => standaloneRange ? null : findClipForTime(
+      relatedClipSequence.filter(c => currentRecording(page, c)), currentMs, activeClipId),
+    [currentMs, relatedClipSequence, activeClipId, page, standaloneRange]
   )
 
   const resolvedActiveClip = playbackMatchedClip || activeClip
-  const visibleSequenceActiveClipId = resolvedActiveClip?.id
+  const visibleSequenceActiveClipId = standaloneRange ? '' : resolvedActiveClip?.id
     || normalizeQueryValue(page?.focus?.clip_id)
     || normalizeQueryValue(page?.selected_clip?.id)
-    || (visibleClipSequence.length === 1 ? visibleClipSequence[0]?.id || '' : '')
+    || (visibleClipSequence.length === 1 && currentRecording(page, visibleClipSequence[0]) ? visibleClipSequence[0]?.id || '' : '')
 
   useEffect(() => {
     if (!playbackMatchedClip || playbackMatchedClip.id === activeClipId) {
@@ -1553,7 +1595,10 @@ export default function EvidenceObjectApp() {
     }
 
     if (activeFocus.source === 'clip') {
-      return resolvedActiveClip?.title || page?.selected_clip?.title || selectedAnnotation?.title || page?.page?.title || page?.object?.title || ''
+      const clip = resolvedActiveClip || page?.selected_clip
+      const rule = reviewedAlternative(clipAlternatives, page, selectedAnnotation, clipMap)
+      return playbackClipTitle(clip, page, clipTitles, selectedAnnotation, versionLabel(clip?.id, rule))
+        || selectedAnnotation?.title || page?.object?.title || ''
     }
 
     if (activeFocus.source === 'annotation') {
@@ -1565,7 +1610,7 @@ export default function EvidenceObjectApp() {
     }
 
     return (defaultEvidenceLanding ? page?.object?.title : page?.page?.title) || page?.object?.title || ''
-  }, [activeFocus.source, activeSearchResultFocus, defaultEvidenceLanding, page?.object?.title, page?.page?.title, page?.selected_annotation?.title, page?.selected_clip?.title, resolvedActiveClip?.title, selectedAnnotation?.title, videoMomentTitle])
+  }, [activeFocus.source, activeSearchResultFocus, defaultEvidenceLanding, page, clipMap, resolvedActiveClip, selectedAnnotation, videoMomentTitle])
   const currentMomentSummary = useMemo(() => {
     if (activeSearchResult) {
       return normalizeQueryValue(activeSearchResult.scene_description || activeSearchResult.text)
@@ -1595,8 +1640,8 @@ export default function EvidenceObjectApp() {
     const title = objectName ? `${objectName} Evidence` : 'Evidence'
     const description = normalizeQueryValue(currentMomentSummary)
       || (objectName
-        ? `Explore video evidence, transcript context, and located moments for ${objectName}.`
-        : 'Explore video evidence, transcript context, and located moments.')
+        ? `Explore video evidence, transcript context, and annotations for ${objectName}.`
+        : 'Explore video evidence, transcript context, and annotations.')
 
     const applyPageMeta = async () => {
       const { setPageMeta } = await import('../lib/seo')
@@ -1650,10 +1695,6 @@ export default function EvidenceObjectApp() {
   const citationFocusType = focusLabel(activeCitationSource)
   const citationTimeLabel = formatFocusWindow(activeCitationFocus)
   const citationMomentTitle = useMemo(() => collapseWhitespace(currentMomentTitle), [currentMomentTitle])
-  const citationExcerpt = useMemo(
-    () => truncateText(String(excerpt || '').replace(/"/g, "'")),
-    [excerpt]
-  )
   const objectCanonicalUrl = useMemo(() => {
     const strippedCanonicalUrl = stripEvidenceFocusParams(page?.canonical_url || '')
     const fallbackObjectUrl = route.websiteObjectId
@@ -1673,7 +1714,7 @@ export default function EvidenceObjectApp() {
     return buildCanonicalEvidenceMomentUrl({
       canonicalUrl: page.canonical_url,
       websiteObjectId: route.websiteObjectId,
-      source: activeCitationSource,
+      source: activeCitationFocus?.clip_id ? 'clip' : activeCitationSource,
       annotationId: activeCitationFocus?.annotation_id,
       clipId: activeCitationFocus?.clip_id,
       videoId: activeCitationFocus?.video_id || page?.playback?.video_id,
@@ -1691,6 +1732,92 @@ export default function EvidenceObjectApp() {
     page?.playback?.video_id,
     route.websiteObjectId,
   ])
+  const makeReaderSelection = useCallback((intent) => {
+    if (!page?.object) return null
+    const selectedClip = clipMap.get(intent.clipId)
+    const playlist = annotationMap.get(intent.annotationId)?.related_clip_ids || []
+    const rule = reviewedAlternative(clipAlternatives, page, annotationMap.get(intent.annotationId), clipMap)
+    const index = playlist.indexOf(intent.clipId)
+    const card = selectedClip && clipCard(selectedClip, Math.max(0, index), page, clipTitles, intent.title, versionLabel(selectedClip.id, rule))
+    const recordingId = selectedClip?.video_id || annotationMap.get(intent.annotationId)?.video_id
+    const recording = page.recordings?.get(recordingId) || page
+    const selection = buildPassageSelection({
+      segments: recording.transcript?.segments || [],
+      timeline: page.citation_attribution_timeline || page.citationAttributionTimeline || [],
+      videoId: recording.playback?.video_id || page.focus?.video_id,
+      ...intent,
+      title: card && index >= 0 && playlist.length > 1 ? `${card.label} · ${card.title || intent.title}` : card?.title || intent.title,
+      holdAttribution: Boolean(card && !card.speaker),
+      buildUrl: (focus) => buildCanonicalEvidenceMomentUrl({
+        canonicalUrl: objectCanonicalUrl, websiteObjectId: route.websiteObjectId, ...focus,
+      }),
+    })
+    if (!selection) return null
+    const selectionKey = JSON.stringify([page.object.id, selection.videoId, selection.annotationId,
+      selection.clipId, selection.startMs, selection.endMs])
+    return {
+      ...selection, objectId: page.object.id,
+      relatedChoices: (annotationMap.get(selection.annotationId)?.related_clip_ids || []).map(id => {
+        const clip = clipMap.get(id)
+        if (!clip) return null
+        const related = clipCard(clip, 0, page, clipTitles, selection.title)
+        const other = page.recordings?.get(clip.video_id) || page
+        const passage = buildPassageSelection({ segments: other.transcript?.segments || [],
+          clipId: id, holdAttribution: !related.speaker,
+          timeline: page.citation_attribution_timeline || page.citationAttributionTimeline || [],
+          videoId: other.playback.video_id, startMs: clip.start_ms, endMs: clip.end_ms, buildUrl: () => '',
+        })
+        const version = versionLabel(id, rule)
+        const title = related.title || selection.title
+        return { id, key: id === selection.clipId ? selectionKey : id, title: version ? `${version} · ${title}` : title, startMs: passage?.startMs ?? clip.start_ms,
+          endMs: passage?.endMs ?? clip.end_ms, participantPairs: passage?.participantPairs || [] }
+      }).filter(Boolean),
+      key: selectionKey,
+      holdAttribution: Boolean(card && !card.speaker),
+    }
+  }, [page, objectCanonicalUrl, route.websiteObjectId, annotationMap, clipMap])
+
+  const selectReaderPassage = useCallback((intent) => {
+    const next = makeReaderSelection(intent)
+    setReaderSelectionSnapshot(next)
+    return next
+  }, [makeReaderSelection])
+
+  // Use the same clip identity as the player and clip strip. The clip ID
+  // distinguishes alternate edits even when their source intervals overlap.
+  const livePassage = useMemo(() => {
+    if (!studioEnabled || !page?.object) return null
+    const selected = retainPassageSelection(readerSelectionSnapshot, page.object.id)
+    // A deliberately selected cue or search result has its own exact bounds.
+    if (selected && !selected.clipId) return selected
+    const clip = momentSource === 'video' ? playbackMatchedClip : activeClip
+    if (!clip) return selected
+    if (selected?.clipId === clip.id && selected.annotationId === selectedAnnotation?.id) return selected
+    return makeReaderSelection({
+      clipId: clip.id, annotationId: selectedAnnotation?.id, title: selectedAnnotation?.title || clip.title,
+      startMs: clip.start_ms, endMs: clip.end_ms,
+    })
+  }, [studioEnabled, page, readerSelectionSnapshot, momentSource, playbackMatchedClip,
+    activeClip, selectedAnnotation, makeReaderSelection])
+
+  useEffect(() => {
+    if (!page?.object || page.switched) return
+    if (!routeHasFocusedMoment && !handoff?.annotationId && !page.rangeLanding) {
+      setReaderSelectionSnapshot(previous => retainPassageSelection(previous, page.object.id))
+      return
+    }
+    const annotation = (page.rangeLanding || handoff?.annotationId || route.params.annotation || route.params.clip)
+      ? annotationMap.get(resolveHydratedAnnotationId(page, handoff?.annotationId || route.params.annotationContext)) : null
+    const clip = route.params.clip ? clipMap.get(route.params.clip)
+      : annotationClip(annotation, clipMap)
+    const focus = clip || annotation || page.focus || {}
+    selectReaderPassage({
+      startMs: focus.start_ms ?? page.playback?.seek_ms ?? 0, endMs: focus.end_ms,
+      annotationId: annotation?.id, clipId: clip?.id,
+      title: annotation?.title || clip?.title || 'Transcript passage',
+    })
+  }, [page, selectReaderPassage, annotationMap, clipMap, handoff?.annotationId, routeHasFocusedMoment, route.params.clip, route.params.annotation, route.params.annotationContext])
+
   // P4.6 — the focus used ONLY for SPEAKER attribution. It follows the live
   // playback clock so the resolved speaker tracks whoever is speaking at the
   // current moment — during free playback AND within a selected clip. The
@@ -1735,10 +1862,15 @@ export default function EvidenceObjectApp() {
     ),
     [citationAttributionFocus, page?.citation_attribution, page?.citation_attribution_timeline, page?.citationAttribution, page?.citationAttributionTimeline]
   )
-  const citationAttribution = useMemo(
-    () => normalizeCitationAttribution(rawCitationAttribution),
-    [rawCitationAttribution]
-  )
+  const citationAttribution = useMemo(() => {
+    // A single playhead sample cannot resolve the speaker of a held clip.
+    // Free playback and individual transcript lines use the normal timeline.
+    const selected = clipMap.get(activeCitationFocus?.clip_id)
+    if (selected && !clipCard(selected, 0, page, clipTitles).speaker) {
+      return { ...normalizeCitationAttribution(null), detailSpeakerLabel: 'Clip speaker under review' }
+    }
+    return normalizeCitationAttribution(rawCitationAttribution)
+  }, [activeCitationFocus?.clip_id, clipMap, page, rawCitationAttribution])
   const citationPlainText = useMemo(
     () => buildPlainTextEvidenceCitation({
       objectTitle: citationObjectTitle,
@@ -1748,11 +1880,10 @@ export default function EvidenceObjectApp() {
       recordedDate: citationAttribution.recordedDateLabel,
       focusType: citationFocusType,
       timeLabel: citationTimeLabel,
-      excerpt: citationExcerpt,
       canonicalUrl: citationCanonicalUrl,
       accessDate: citationAccessDate
     }),
-    [citationAccessDate, citationAttribution.recordedDateLabel, citationAttribution.speakerLabel, citationCanonicalUrl, citationCollectionName, citationExcerpt, citationFocusType, citationMomentTitle, citationObjectTitle, citationTimeLabel]
+    [citationAccessDate, citationAttribution.recordedDateLabel, citationAttribution.speakerLabel, citationCanonicalUrl, citationCollectionName, citationFocusType, citationMomentTitle, citationObjectTitle, citationTimeLabel]
   )
   const formattedCitationText = useMemo(
     () => buildFormattedEvidenceCitation(citationFormat, {
@@ -1765,11 +1896,10 @@ export default function EvidenceObjectApp() {
       apaRecordedDate: citationAttribution.apaDateLabel,
       focusType: citationFocusType,
       timeLabel: citationTimeLabel,
-      excerpt: citationExcerpt,
       canonicalUrl: citationCanonicalUrl,
       accessDate: citationAccessDate
     }),
-    [citationAccessDate, citationAttribution.apaDateLabel, citationAttribution.recordedDateLabel, citationAttribution.speakerAuthorName, citationAttribution.speakerLabel, citationCanonicalUrl, citationCollectionName, citationExcerpt, citationFocusType, citationFormat, citationMomentTitle, citationObjectTitle, citationTimeLabel]
+    [citationAccessDate, citationAttribution.apaDateLabel, citationAttribution.recordedDateLabel, citationAttribution.speakerAuthorName, citationAttribution.speakerLabel, citationCanonicalUrl, citationCollectionName, citationFocusType, citationFormat, citationMomentTitle, citationObjectTitle, citationTimeLabel]
   )
   const selectedCitationFormatLabel = CITATION_FORMAT_OPTIONS.find((option) => option.id === citationFormat)?.label || 'Citation'
   const citationMetaRows = useMemo(() => {
@@ -1784,7 +1914,7 @@ export default function EvidenceObjectApp() {
     ]
 
     if (citationMomentTitle && citationMomentTitle !== citationObjectTitle) {
-      rows.splice(1, 0, { label: 'Moment', value: citationMomentTitle })
+      rows.splice(1, 0, { label: 'Passage', value: citationMomentTitle })
     }
 
     return rows.filter((row) => row.value)
@@ -1815,7 +1945,7 @@ export default function EvidenceObjectApp() {
         : citationPlainText
 
     if (!payload) {
-      setCitationFeedbackMessage('Copy failed. Citation details are not available for this moment.')
+      setCitationFeedbackMessage('Copy failed. Citation details are not available for this selection.')
       return
     }
 
@@ -1831,7 +1961,7 @@ export default function EvidenceObjectApp() {
 
   const openCitationDialog = useCallback(() => {
     if (!citationPlainText) {
-      setCitationFeedbackMessage('Citation details are not available for this moment.')
+      setCitationFeedbackMessage('Citation details are not available for this selection.')
       return
     }
 
@@ -1889,14 +2019,14 @@ export default function EvidenceObjectApp() {
         ? 'No transcript lines match this search'
         : ''
   const evidenceSearchStatusNote = evidenceSearchLoading
-    ? 'Ranking transcript lines and preparing matching moments.'
+    ? 'Ranking transcript lines and preparing matching passages.'
     : activeSearchResult
       ? `Last jump ${formatClock(activeSearchResult.start_ms)} - ${formatClock(activeSearchResult.end_ms)} is now active in the player and transcript.`
       : evidenceSearchHasResults
         ? 'Choose a line to move the main evidence view without leaving this page.'
         : evidenceSearchHasRun
           ? 'Try another word or phrase from this recording.'
-          : 'Use a word or phrase from the transcript to explore related moments without leaving this page.'
+          : 'Use a word or phrase from the transcript to explore related passages without leaving this page.'
   const hasActiveEvidenceSearchState = Boolean(
     evidenceSearchHasRun
     || evidenceSearchSubmittedQuery
@@ -1924,7 +2054,7 @@ export default function EvidenceObjectApp() {
   }, [searchVideoId])
 
   const initialPlaybackRequest = useMemo(() => {
-    if (!page?.playback?.video_stream_url) {
+    if (page?.switched || !page?.playback?.video_stream_url) {
       return null
     }
 
@@ -1935,7 +2065,7 @@ export default function EvidenceObjectApp() {
       }
     }
 
-    if (!routeHasFocusedMoment) {
+    if (!routeHasFocusedMoment && !page.rangeLanding) {
       return null
     }
 
@@ -1943,7 +2073,7 @@ export default function EvidenceObjectApp() {
       seekMs: Math.max(0, Number(focusSeekMs || 0)),
       autoplay: false
     }
-  }, [focusSeekMs, handoff, page?.playback?.video_stream_url, routeHasFocusedMoment])
+  }, [focusSeekMs, handoff, page?.playback?.video_stream_url, page?.switched, page?.rangeLanding, routeHasFocusedMoment])
 
   function playbackRequestSettled(target, request) {
     if (!target || !request) {
@@ -1957,6 +2087,19 @@ export default function EvidenceObjectApp() {
 
     return Math.abs(Number(target.currentTime || 0) - nextTime) <= 0.35
   }
+
+  const requestPlayback = useCallback((media) => {
+    const sequence = momentPlaybackRef.current
+    const step = sequence.index
+    const blocked = (error) => {
+      if (media === videoRef.current && media.paused && !media.error &&
+          momentPlaybackRef.current === sequence && sequence.index === step &&
+          error?.name !== 'AbortError') {
+        setPlaybackNotice('Select Play to continue this recording.')
+      }
+    }
+    try { media.play().catch(blocked) } catch (error) { blocked(error) }
+  }, [])
 
   function commitPlaybackRequest(target, request, { allowAutoplay = false } = {}) {
     if (!target || !request) {
@@ -1989,16 +2132,17 @@ export default function EvidenceObjectApp() {
     setCurrentMs(Math.round(nextTime * 1000))
 
     if (request.autoplay && allowAutoplay) {
-      const playResult = target.play?.()
-      if (playResult && typeof playResult.catch === 'function') {
-        playResult.catch(() => {})
-      }
+      requestPlayback(target)
     }
 
     return !request.autoplay || allowAutoplay
   }
 
   function focusVideoMoment(seekMs, autoplay = false) {
+    setPlaybackNotice('')
+    // Prevent the old playhead from selecting a different, overlapping clip
+    // while the next requested seek is still waiting for metadata.
+    if (autoplay && momentPlaybackRef.current.active) setCurrentMs(seekMs)
     const request = { seekMs, autoplay }
     pendingPlaybackRef.current = request
     const target = videoRef.current
@@ -2028,16 +2172,13 @@ export default function EvidenceObjectApp() {
         }
       }
       if (autoplay && typeof target.play === 'function') {
-        const playResult = target.play()
-        if (playResult && typeof playResult.catch === 'function') {
-          playResult.catch(() => {})
-        }
+        requestPlayback(target)
       }
       return
     }
 
     const requestComplete = commitPlaybackRequest(target, request, {
-      allowAutoplay: autoplay && target.readyState >= 2 && !target.seeking
+      allowAutoplay: autoplay
     })
     if (!requestComplete) {
       return
@@ -2064,6 +2205,43 @@ export default function EvidenceObjectApp() {
     momentPlaybackRef.current = { active: false, clips: [], index: 0 }
   }, [])
 
+  // The recording and passage change in one React commit. Use the same
+  // video node so a clip choice still has the browser's user activation.
+  const switchRecording = useCallback((id, seekMs, autoplay) => {
+    if (!page?.recordings || !id || id === page.playback.video_id) return false
+    const next = recordingPage(page, id, seekMs)
+    const media = videoRef.current
+    if (media?.textTracks.length) keepCaptions.current = media.textTracks[0].mode === 'showing'
+    media?.pause()
+    decodedFrameGenerationRef.current++
+    pendingPlaybackRef.current = null
+    programmaticSeekRef.current = false
+    programmaticSeekTargetMsRef.current = null
+    initialMomentPlaybackHandledRef.current = true
+    lastReportedPlaybackMsRef.current = seekMs
+    sourceChange.current = { next, seekMs, autoplay }
+    setCurrentMs(seekMs)
+    setStudioDurationMs(0)
+    setVideoLoadError('')
+    setPage(next)
+    return true
+  }, [page])
+
+  useLayoutEffect(() => {
+    const change = sourceChange.current
+    if (!change || change.next !== page) return
+    sourceChange.current = null
+    appliedSeekKeyRef.current = ''
+    mediaActivationRef.current = ''
+    // Flush the outgoing decoder before applying a time on a different clock.
+    const media = videoRef.current
+    if (media) {
+      mediaActivationRef.current = playbackKey
+      media.load()
+    }
+    focusVideoMoment(change.seekMs, change.autoplay)
+  }, [page])
+
   // Single Studio seek primitive. `target` is the shared seek shape that later
   // slices (moment rail, search jump, auto-focus) will extend with annotation /
   // clip ids; for this slice it carries { seekMs, source, autoplay }. It resets
@@ -2071,11 +2249,16 @@ export default function EvidenceObjectApp() {
   // payload — it only drives the existing video clock.
   function seekStudioMoment(target) {
     const seekMs = Math.max(0, Math.floor(Number(target?.seekMs) || 0))
+    if (target?.source !== 'transcript') setReaderSelectionSnapshot(null)
+    if (target?.source === 'transcript') {
+      const line = page?.transcript?.segments?.find(row => Number(row.start_ms) === seekMs)
+      if (line) selectReaderPassage({ startMs: line.start_ms, endMs: line.end_ms, exactLine: line, title: 'Transcript passage' })
+    }
     // A transcript selection always seeks the spoken line. Retain any spatial
     // annotation focus separately from its guided clip playback, whose start
     // can precede this line. Citation timing follows the shared video clock.
     const moment = target?.source === 'transcript'
-      ? studioRailItems.find(
+      ? studioMomentMarkers.find(
         (item) => item.kind === 'moment'
           && seekMs >= item.startMs
           && seekMs < Math.max(item.startMs + 1, item.endMs)
@@ -2084,15 +2267,17 @@ export default function EvidenceObjectApp() {
     disarmMomentPlayback()
     setTranscriptAutoFollow(true)
     setSelectedSearchResultId('')
-    selectAnnotationWithCamera(moment?.annotationId || '')
+    selectAnnotationWithCamera(moment?.annotationId || selectedAnnotationId || '')
     setActiveClipId('')
     setMomentSource('video')
     setCurrentMs(seekMs)
     focusVideoMoment(seekMs, Boolean(target?.autoplay))
   }
 
-  const handleVideoTimeUpdate = useCallback((event, decodedMs = null) => {
+  const handleVideoTimeUpdate = useCallback((event, decodedMs = null, atEnd = false) => {
     const media = event.currentTarget
+    if (media !== videoRef.current || media.seeking || sourceChange.current ||
+        (page?.recordings && (!media.readyState || pendingPlaybackRef.current))) return
     const mediaDuration = Number(media.duration)
     if (Number.isFinite(mediaDuration) && mediaDuration > 0) {
       const nextDurationMs = Math.floor(mediaDuration * 1000)
@@ -2107,14 +2292,24 @@ export default function EvidenceObjectApp() {
     // full video. Bounded O(1) ref work — no DOM scans.
     const guided = momentPlaybackRef.current
     if (guided.active && guided.clips.length) {
+      if (decodedMs !== null && staleGuidedFrame(guided, decodedMs, media.currentTime * 1000)) return
+      const naturalTransition = waitsForRecordingEnd(guided, mediaDuration * 1000)
+      if (atEnd && (!media.ended || !naturalTransition)) return
       const boundary = guidedWindowBoundary(guided, nextMs, mediaDuration * 1000, decodedMs !== null)
-      if (boundary.finish) {
+      if (atEnd || (boundary.finish && !naturalTransition)) {
         if (guided.index + 1 < guided.clips.length) {
           const nextClip = guided.clips[guided.index + 1]
           guided.index += 1
           guided.hasDecodedFrame = false
           guided.lastFrameMs = nextClip.startMs
           guided.frameStepMs = 1000 / 30
+          const nextId = clipMap.get(nextClip.id)?.video_id
+          if (switchRecording(nextId, nextClip.startMs, true)) {
+            setActiveClipId(nextClip.id)
+            setMomentSource('clip')
+            setReaderSelectionSnapshot(null)
+            return
+          }
           programmaticSeekRef.current = true
           programmaticSeekTargetMsRef.current = nextClip.startMs
           try {
@@ -2123,7 +2318,12 @@ export default function EvidenceObjectApp() {
           } catch {
             programmaticSeekRef.current = false
             programmaticSeekTargetMsRef.current = null
+            disarmMomentPlayback()
+            media.pause()
+            setPlaybackNotice('Select the next clip to retry playback.')
+            return
           }
+          if (atEnd) requestPlayback(media)
           lastReportedPlaybackMsRef.current = nextClip.startMs
           setCurrentMs(nextClip.startMs)
           if (nextClip.id) {
@@ -2163,7 +2363,7 @@ export default function EvidenceObjectApp() {
     ) {
       setSelectedSearchResultId('')
     }
-  }, [activeSearchResultFocus])
+  }, [activeSearchResultFocus, disarmMomentPlayback, requestPlayback, switchRecording, clipMap, page])
 
   // Decoded frame callbacks keep short guided windows independent of the
   // browser's coarse timeupdate cadence. The fallback watches the media clock.
@@ -2192,6 +2392,11 @@ export default function EvidenceObjectApp() {
       else window.cancelAnimationFrame(frame)
     }
     const onSeeking = () => {
+      const target = programmaticSeekTargetMsRef.current
+      if (!pendingPlaybackRef.current && (!Number.isFinite(target) ||
+          Math.abs(target - media.currentTime * 1000) > 350)) {
+        disarmMomentPlayback()
+      }
       decodedFrameGenerationRef.current += 1
       cancel()
     }
@@ -2210,7 +2415,7 @@ export default function EvidenceObjectApp() {
       media.removeEventListener('seeking', onSeeking)
       media.removeEventListener('seeked', onSeeked)
     }
-  }, [handleVideoTimeUpdate, page?.playback?.video_stream_url])
+  }, [handleVideoTimeUpdate, page?.playback?.video_stream_url, disarmMomentPlayback])
 
   useEffect(() => {
     if (!initialPlaybackRequest) {
@@ -2230,9 +2435,12 @@ export default function EvidenceObjectApp() {
     }
 
     initialMomentPlaybackHandledRef.current = true
+    if (page?.rangeLanding && selectedAnnotation) {
+      armMomentPlayback(buildMomentPlaybackClips(selectedAnnotation, clipMap, page, { opening: true }), 0)
+    }
     pendingPlaybackRef.current = initialPlaybackRequest
     focusVideoMoment(initialPlaybackRequest.seekMs, initialPlaybackRequest.autoplay)
-  }, [activeClipId, handoff, initialPlaybackRequest, route.params.annotation, route.params.clip, selectedAnnotation?.id])
+  }, [activeClipId, handoff, initialPlaybackRequest, route.params.annotation, route.params.clip, selectedAnnotation, armMomentPlayback, clipMap, page])
 
   const handleAnnotationSelection = useCallback((annotationId, { preserveCamera = false } = {}) => {
     const annotation = annotationMap.get(annotationId)
@@ -2240,7 +2448,8 @@ export default function EvidenceObjectApp() {
       return
     }
 
-    const nextClip = (annotation.related_clip_ids || []).map((clipId) => clipMap.get(clipId)).find(Boolean) || null
+    const nextClip = annotationClip(annotation, clipMap)
+    selectReaderPassage({ startMs: nextClip?.start_ms ?? annotation.start_ms, endMs: nextClip?.end_ms ?? annotation.end_ms, annotationId: annotation.id, clipId: nextClip?.id, title: annotation.title })
     setTranscriptAutoFollow(true)
     setSelectedSearchResultId('')
     selectAnnotationWithCamera(annotation.id, preserveCamera)
@@ -2248,9 +2457,11 @@ export default function EvidenceObjectApp() {
     setMomentSource('annotation')
     // Play ONLY this moment's clip sequence (single clip stops at its end;
     // multi-clip auto-advances then stops) — Studio only.
-    armMomentPlayback(buildMomentPlaybackClips(annotation, clipMap), 0)
-    focusVideoMoment(nextClip?.start_ms ?? annotation.start_ms, true)
-  }, [annotationMap, armMomentPlayback, clipMap, focusVideoMoment, selectAnnotationWithCamera])
+    armMomentPlayback(buildMomentPlaybackClips(annotation, clipMap, page, { opening: true }), 0)
+    if (!switchRecording(nextClip?.video_id || annotation.video_id, nextClip?.start_ms ?? annotation.start_ms, true)) {
+      focusVideoMoment(nextClip?.start_ms ?? annotation.start_ms, true)
+    }
+  }, [annotationMap, armMomentPlayback, clipMap, focusVideoMoment, selectAnnotationWithCamera, selectReaderPassage, page, switchRecording])
 
   // Studio P3 — rail dispatch. A moment routes through the existing annotation
   // selection (sets selectedAnnotationId so the model focus follows); an auto
@@ -2266,6 +2477,7 @@ export default function EvidenceObjectApp() {
     }
     if (item.kind === 'clip' && item.clipId) {
       const clip = clipMap.get(item.clipId)
+      selectReaderPassage({ startMs: clip?.start_ms ?? item.startMs, endMs: clip?.end_ms ?? item.endMs, clipId: item.clipId, title: clip?.title || item.title })
       setTranscriptAutoFollow(true)
       setSelectedSearchResultId('')
       selectAnnotationWithCamera('')
@@ -2277,9 +2489,9 @@ export default function EvidenceObjectApp() {
         ? Math.floor(Number(clip?.end_ms ?? item.endMs))
         : null
       armMomentPlayback(endMs !== null && endMs > startMs ? [{ id: item.clipId, startMs, endMs }] : [], 0)
-      focusVideoMoment(startMs, true)
+      if (!switchRecording(clip?.video_id, startMs, true)) focusVideoMoment(startMs, true)
     }
-  }, [armMomentPlayback, clipMap, focusVideoMoment, handleAnnotationSelection, selectAnnotationWithCamera])
+  }, [armMomentPlayback, clipMap, focusVideoMoment, handleAnnotationSelection, selectAnnotationWithCamera, selectReaderPassage, switchRecording])
 
   const handleCanvasAnnotationSelect = useCallback((annotation) => {
     if (!annotation?.id) {
@@ -2304,6 +2516,7 @@ export default function EvidenceObjectApp() {
     selectAnnotationWithCamera('')
     setActiveClipId('')
     setMomentSource('video')
+    selectReaderPassage({ startMs: result.start_ms ?? result.context_start_ms, endMs: result.end_ms ?? result.context_end_ms, title: 'Search result passage' })
     setSelectedSearchResultId(result.segment_id || '')
     focusVideoMoment(seekMs, false)
     // Keep the focused media/stage visible after a Jump (the search panel sits
@@ -2319,7 +2532,7 @@ export default function EvidenceObjectApp() {
         }
       })
     }
-  }, [disarmMomentPlayback, focusVideoMoment, selectAnnotationWithCamera])
+  }, [disarmMomentPlayback, focusVideoMoment, selectAnnotationWithCamera, selectReaderPassage])
 
   // Studio P4 — search "Open": a cross-collection result navigates to its public
   // evidence deep link. Same-origin /evidence/objects/ guard (defense in depth;
@@ -2332,7 +2545,7 @@ export default function EvidenceObjectApp() {
     window.location.assign(url)
   }, [])
 
-  function handleSequenceSelection(clipId) {
+  function handleSequenceSelection(clipId, annotation = selectedAnnotation) {
     const clip = clipMap.get(clipId)
     if (!clip) {
       return
@@ -2340,11 +2553,12 @@ export default function EvidenceObjectApp() {
 
     setTranscriptAutoFollow(true)
     setSelectedSearchResultId('')
+    const passage = selectReaderPassage({ startMs: clip.start_ms, endMs: clip.end_ms, clipId: clip.id, annotationId: annotation?.id, title: annotation?.title || clip.title })
     setActiveClipId(clip.id)
     setMomentSource('clip')
-    // Continue the selected moment's sequence from the chosen clip, then stop
-    // after the final clip.
-    const sequence = buildMomentPlaybackClips(selectedAnnotation, clipMap)
+    // An independently selected alternate plays only its own bounded window.
+    // Ordinary choices continue through the remaining guided clips.
+    const sequence = buildMomentPlaybackClips(annotation, clipMap, page)
     const startIndex = sequence.findIndex((entry) => entry.id === clip.id)
     if (startIndex >= 0) {
       armMomentPlayback(sequence, startIndex)
@@ -2353,7 +2567,8 @@ export default function EvidenceObjectApp() {
       const endMs = Number.isFinite(Number(clip.end_ms)) ? Math.floor(Number(clip.end_ms)) : null
       armMomentPlayback(endMs !== null && endMs > startMs ? [{ id: clip.id, startMs, endMs }] : [], 0)
     }
-    focusVideoMoment(clip.start_ms, true)
+    if (!switchRecording(clip.video_id, clip.start_ms, true)) focusVideoMoment(clip.start_ms, true)
+    return passage
   }
 
   function focusTranscriptRow(index) {
@@ -2430,6 +2645,11 @@ export default function EvidenceObjectApp() {
   }
 
   function openPublicBrowse() {
+    const origin = window.history.state?.readerOrigin
+    if (origin?.url && /^\/public(?:\?|$)/.test(origin.url)) {
+      navigateToUrl(origin.url, { state: { readerScrollY: origin.scrollY } })
+      return
+    }
     navigateToPublicBrowse()
   }
 
@@ -2462,6 +2682,7 @@ export default function EvidenceObjectApp() {
     selectAnnotationWithCamera('')
     setActiveClipId('')
     setMomentSource('video')
+    selectReaderPassage({ startMs: result.start_ms, endMs: result.end_ms, title: 'Search result passage' })
     setSelectedSearchResultId(result.segment_id)
     setEvidenceSearchExpanded(false)
     focusVideoMoment(result.start_ms, false)
@@ -2733,20 +2954,27 @@ export default function EvidenceObjectApp() {
   // tiers also carry an exact-representation flag, so an unavailable active tier
   // reaches the recoverable viewer state instead of loading the large canonical
   // model. Ordinary objects preserve the established canonical fallback.
-  const modelCanvasUrl = modelUrl
+  const requestedModelCanvasUrl = modelUrl
     ? buildModelRequestUrl(modelUrl, {
         gated: modelLoadPolicy.gated,
+        constrained: modelLoadPolicy.constrained,
         highRisk: modelLoadPolicy.highRisk,
         deliveryCapabilities: page.model?.delivery_capabilities,
       })
     : modelUrl
+  if (!readerModelRequestRef.current || readerModelRequestRef.current.base !== modelUrl || !shouldMountModelCanvas) {
+    readerModelRequestRef.current = { base: modelUrl, url: requestedModelCanvasUrl }
+  }
+  const modelCanvasUrl = studioEnabled ? readerModelRequestRef.current.url : requestedModelCanvasUrl
   const modelCanvasDpr = isMobileEvidenceLayout ? 1 : EVIDENCE_MODEL_CANVAS_DPR
   // Gated (mobile / low-memory / Data Saver / constrained / iOS) and not yet
   // explicitly requested -> show the Load 3D model affordance.
-  const modelCanvasDeferredForMobile = Boolean(modelLoadPolicy.gated && !mobileModelLoadRequested)
+  const modelCanvasDeferredForMobile = Boolean(modelLoadPolicy.gated && !mobileModelLoadRequested && !shouldMountModelCanvas)
   const modelCanvasHighRisk = Boolean(modelCanvasDeferredForMobile && modelLoadPolicy.highRisk)
   const videoUrl = resolveApiUrl(page.playback?.video_stream_url || '')
-  const videoPosterUrl = studioRailItems.find((item) => item.posterUrl)?.posterUrl || evidenceMetaImage
+  const videoPosterUrl = page.recordings
+    ? posterFor(activeClip || page.clips.find(c => currentRecording(page, c))) || evidenceMetaImage
+    : studioRailItems.find((item) => item.posterUrl)?.posterUrl || evidenceMetaImage
   const videoPreload = evidenceVideoPreload({
     hasFocusedMoment: routeHasFocusedMoment,
     hasHandoff: Boolean(handoff),
@@ -2778,7 +3006,7 @@ export default function EvidenceObjectApp() {
       className="evidence-video-element"
       key={playbackKey}
       ref={videoRef}
-      controls
+      controls={!studioEnabled}
       playsInline
       preload={videoPreload}
       poster={videoPosterUrl || undefined}
@@ -2826,6 +3054,9 @@ export default function EvidenceObjectApp() {
         appliedSeekKeyRef.current = playbackKey
       }}
       onSeeked={(event) => {
+        // A queued completion from an older seek can arrive after the next
+        // seek starts. Only settle the current, idle media element.
+        if (event.currentTarget !== videoRef.current || event.currentTarget.seeking) return
         const pendingPlayback = pendingPlaybackRef.current
         if (!pendingPlayback) {
           const nextMs = Math.max(0, Math.floor(event.currentTarget.currentTime * 1000))
@@ -2846,7 +3077,8 @@ export default function EvidenceObjectApp() {
           setCurrentMs(nextMs)
           setTranscriptAutoFollow(true)
           setSelectedSearchResultId('')
-          selectAnnotationWithCamera('')
+          if (!studioEnabled) selectAnnotationWithCamera('')
+          else setReaderSelectionSnapshot(null)
           setActiveClipId('')
           setMomentSource('video')
           return
@@ -2865,6 +3097,8 @@ export default function EvidenceObjectApp() {
       onTimeUpdate={(event) => {
         handleVideoTimeUpdate(event)
       }}
+      onEnded={(event) => handleVideoTimeUpdate(event, null, true)}
+      onPlaying={() => setPlaybackNotice('')}
       onDurationChange={(event) => {
         const mediaDuration = Number(event.currentTarget.duration)
         if (Number.isFinite(mediaDuration) && mediaDuration > 0) {
@@ -2874,7 +3108,11 @@ export default function EvidenceObjectApp() {
       onError={() => {
         setVideoLoadError('Published video playback could not be loaded right now.')
       }}
-    />
+    >
+      {publishedCaptionTrack?.videoId === page.playback?.video_id ? (
+        <track kind="captions" label="Published transcript" src={publishedCaptionTrack.url} />
+      ) : null}
+    </video>
   ) : null
 
   const videoCard = (
@@ -2900,6 +3138,7 @@ export default function EvidenceObjectApp() {
           <div className="evidence-video-stage">
             {videoElement}
           </div>
+          {page.recordingNotice && <p role="status">{page.recordingNotice}</p>}
           {videoLoadError ? <p className="error">{videoLoadError}</p> : null}
         </>
       ) : (
@@ -2951,6 +3190,7 @@ export default function EvidenceObjectApp() {
                 aria-current={isActive ? 'true' : undefined}
                 onKeyDown={(event) => handleTranscriptRowKeyDown(index, event)}
                 onClick={() => {
+                  selectReaderPassage({ startMs: segment.start_ms, endMs: segment.end_ms, exactLine: segment, title: 'Transcript passage' })
                   setTranscriptAutoFollow(true)
                   setSelectedSearchResultId('')
                   selectAnnotationWithCamera('')
@@ -2990,7 +3230,44 @@ export default function EvidenceObjectApp() {
   // flag-gated Studio stage (only one branch mounts per render). This preserves
   // GLB load + WebGL context across the legacy/Studio boundary and theme changes.
   const modelStageElement = modelUrl ? (
-    shouldMountModelCanvas ? (
+    studioEnabled ? (
+      <ModelLoadStage key={modelCanvasUrl} url={modelCanvasUrl}
+        active={shouldMountModelCanvas} deferred={modelCanvasDeferredForMobile}
+        objectName={page.object.title}
+        onRequest={handleModelLoadRequest} highRisk={modelCanvasHighRisk}>
+        {(assetUrl, onRendered, onFailure) => (
+          <LazyModelCanvas
+            modelUrl={assetUrl}
+            lightScale={Number.isFinite(page.model?.light_scale) ? Math.max(0.5, Math.min(4, page.model.light_scale)) : 1}
+            onSceneReadyChange={onRendered}
+            onViewerFailure={onFailure}
+            showAutoLoadingOverlay={false}
+            preserveAnnotationZoom
+            modelTransform={null}
+            defaultCameraView={page.model?.default_camera || null}
+            annotations={selectedAnnotationMarkers}
+            selectedAnnotationId={selectedAnnotationId}
+            placementMode={false}
+            cameraViewKey={`evidence:${page.object.id}:${modelCameraSelection.revision}`}
+            canvasDpr={modelCanvasDpr}
+            preferLowPower={true}
+            showAnnotationLabels={selectedAnnotationMarkers.length > 0}
+            focusAnnotation={studioFocusAnnotation}
+            enableAmbientMotion={studioEnabled && !modelLoadPolicy.gated}
+            fadePinsWhenAway={studioEnabled}
+            showViewerHelp={studioEnabled}
+            suspendAmbientMotion={studioEnabled && readerCitationOpen}
+            backgroundColor={studioEnabled ? '#f3f5f9' : undefined}
+            loadingEyebrow="Published object"
+            loadingTitle="Preparing 3D context..."
+            loadingMessage="Loading the published model and the selected evidence position."
+            emptyTitle="No published model"
+            emptyMessage="This evidence page does not include a published 3D model."
+            onSelectAnnotation={handleCanvasAnnotationSelect}
+          />
+        )}
+      </ModelLoadStage>
+    ) : shouldMountModelCanvas ? (
       <Suspense
         fallback={(
           <DeferredModelCanvasPlaceholder
@@ -3017,7 +3294,7 @@ export default function EvidenceObjectApp() {
           enableAmbientMotion={studioEnabled && !modelLoadPolicy.gated}
           fadePinsWhenAway={studioEnabled}
           showViewerHelp={studioEnabled}
-          suspendAmbientMotion={studioEnabled && citationDialogOpen}
+          suspendAmbientMotion={studioEnabled && readerCitationOpen}
           backgroundColor={studioEnabled ? '#f3f5f9' : undefined}
           loadingEyebrow="Published object"
           loadingTitle="Preparing 3D context..."
@@ -3030,7 +3307,7 @@ export default function EvidenceObjectApp() {
     ) : (
       <DeferredModelCanvasPlaceholder
         eyebrow="Published object"
-        title={modelCanvasDeferredForMobile ? '3D model ready' : 'Preparing 3D context...'}
+        title={modelCanvasDeferredForMobile ? 'Explore in 3D' : 'Preparing 3D context...'}
         message={modelCanvasDeferredForMobile
           ? (modelCanvasHighRisk
               ? 'This is a large, detailed model. On some iPhones it can be slow or unstable — loading it is optional.'
@@ -3072,7 +3349,7 @@ export default function EvidenceObjectApp() {
       ) : momentSource === 'clip' ? (
         <div className="evidence-model-note">
           <span className="public-experience-eyebrow">3D context note</span>
-          <strong>No single published moment is attached to this clip.</strong>
+          <strong>No single published annotation is attached to this clip.</strong>
           <p className="muted">The clip remains available within the full recorded context.</p>
         </div>
       ) : null}
@@ -3097,7 +3374,7 @@ export default function EvidenceObjectApp() {
         <SectionHeading
           eyebrow="Search this recording"
           title="Find related transcript lines"
-          description={`Search within ${videoDisplayTitle} and open matching moments in place.`}
+          description={`Search within ${videoDisplayTitle} and open matching passages in place.`}
         />
 
         {evidenceSearchHasResults ? (
@@ -3192,7 +3469,7 @@ export default function EvidenceObjectApp() {
                     <div className="search-result-heading">
                       <div className="search-result-heading-copy">
                         <p className="search-result-kicker">{videoDisplayTitle}</p>
-                        <strong>Transcript moment {formatClock(contextWindow.momentStart)}-{formatClock(contextWindow.momentEnd)}</strong>
+                        <strong>Transcript passage {formatClock(contextWindow.momentStart)}-{formatClock(contextWindow.momentEnd)}</strong>
                         <span className="search-result-context">Transcript context {formatClock(contextWindow.contextStart)}-{formatClock(contextWindow.contextEnd)}</span>
                       </div>
                     </div>
@@ -3300,7 +3577,7 @@ export default function EvidenceObjectApp() {
   const momentCard = (
     <article className="evidence-card evidence-moment-card evidence-moment-card-compact">
       <SectionHeading
-        eyebrow="Selected evidence moment"
+        eyebrow="Selected passage"
         title={currentMomentTitle}
         description={currentMomentSummary || undefined}
       />
@@ -3312,7 +3589,7 @@ export default function EvidenceObjectApp() {
 
       {excerpt ? <blockquote className="evidence-excerpt">{excerpt}</blockquote> : null}
 
-      <section className="evidence-citation-block evidence-citation-block-compact" aria-label="Share this moment">
+      <section className="evidence-citation-block evidence-citation-block-compact" aria-label="Share this passage">
         <button
           type="button"
           className="evidence-citation-button"
@@ -3436,6 +3713,41 @@ export default function EvidenceObjectApp() {
   ) : null
 
   if (studioEnabled) {
+    const readerSelection = displayedPassage(livePassage, holds)
+    const relatedChoices = readerSelection?.relatedChoices || []
+    // All reading actions use the same visible source, including a held passage.
+    const shareClip = !readerSelection && clipMap.get(activeFocus.clip_id)
+    const videoId = page.playback?.video_id || page.focus?.video_id
+    const rule = shareClip && reviewedAlternative(clipAlternatives, page, selectedAnnotation, clipMap)
+    const playbackTarget = readerSelection || (shareClip ? {
+      clipId: shareClip.id, videoId, startMs: shareClip.start_ms, endMs: shareClip.end_ms,
+      url: citationCanonicalUrl,
+      title: playbackClipTitle(shareClip, page, clipTitles, selectedAnnotation, versionLabel(shareClip.id, rule)),
+      text: passageSegments(page.transcript?.segments, shareClip.start_ms, shareClip.end_ms).map(row => row.text).join(' '),
+      holdAttribution: !clipCard(shareClip, 0, page, clipTitles).speaker,
+    } : {
+      videoId, title: citationObjectTitle, startMs: currentMs, endMs: currentMs,
+      url: buildCanonicalEvidenceMomentUrl({
+        canonicalUrl: objectCanonicalUrl, websiteObjectId: route.websiteObjectId,
+        source: 'video', videoId, seekMs: currentMs,
+      }),
+    })
+    const citationTools = {
+      record: readerCitation({
+        passage: playbackTarget, timeline: page.citation_attribution_timeline || page.citationAttributionTimeline || [],
+        objectTitle: citationObjectTitle, collectionName: citationCollectionName, accessDate: citationAccessDate, formatClock,
+      }),
+      format: citationFormat, setFormat: setCitationFormat, formats: CITATION_FORMAT_OPTIONS,
+      onDialogChange: setReaderCitationOpen,
+    }
+    const selectRelatedPassage = (choiceId) => {
+      const choice = relatedChoices.find(item => item.id === choiceId || item.key === choiceId)
+      if (!choice) return
+      const annotation = annotationMap.get(readerSelection?.annotationId) || null
+      selectAnnotationWithCamera(annotation?.id || '')
+      const selection = handleSequenceSelection(choice.id, annotation)
+      dispatchHold({ type: 'changeReading', selection })
+    }
     return (
       <>
         <a
@@ -3446,6 +3758,31 @@ export default function EvidenceObjectApp() {
           Skip to content
         </a>
         <StudioShell
+          key={page.object.id}
+          videoRef={videoRef}
+          modelDeferred={modelCanvasDeferredForMobile}
+          videoError={videoLoadError}
+          playbackNotice={[playbackNotice, page.recordingNotice].filter(Boolean).join(' ')}
+          citationTools={citationTools}
+          readerSelection={readerSelection}
+          relatedChoices={relatedChoices}
+          onSelectRelatedChoice={selectRelatedPassage}
+          onSelectRelatedPassage={selectRelatedPassage}
+          prepareTranscript={() => {
+            // A pinned passage can belong to a different recording.
+            const id = readerSelection?.videoId
+            if (!id || id === videoId || !page.recordings) return
+            disarmMomentPlayback()
+            selectAnnotationWithCamera(readerSelection.annotationId || '')
+            setActiveClipId(readerSelection.clipId || '')
+            setMomentSource(readerSelection.clipId ? 'clip' : 'video')
+            setReaderSelectionSnapshot(readerSelection)
+            switchRecording(id, readerSelection.startMs, false)
+            return page.recordings.get(id).transcript.segments
+          }}
+          passagePinned={Boolean(holds.pinned)}
+          onTogglePin={() => dispatchHold({ type: holds.pinned ? 'unpin' : 'pin', selection: readerSelection })}
+          onReadingChange={open => dispatchHold({ type: open ? 'read' : 'closeRead', selection: readerSelection })}
           mainContentId={EVIDENCE_MAIN_CONTENT_ID}
           autoScrollOnLoad={autoScrollOnLoad}
           objectTitle={page.object.title}
@@ -3453,35 +3790,6 @@ export default function EvidenceObjectApp() {
           objectExternalUrl={page.object.external_url || ''}
           projectName={page.object.project_name || page.object.project_slug || ''}
           onReturnHome={openPublicBrowse}
-          activeMoment={studioActiveMoment}
-          citeSlot={(
-            <section className="studio-cite" aria-label="Cite or share this moment">
-              <span className="studio-cite-label">
-                <svg className="studio-cite-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">
-                  <path d="M7 7h4v4H8.5c0 1.7.6 2.6 2 3l-.6 1.6C7.5 15.9 6.5 14.2 6.5 11.6V7H7zm7 0h4v4h-2.5c0 1.7.6 2.6 2 3l-.6 1.6c-2.4-.7-3.4-2.4-3.4-5V7z" fill="currentColor" />
-                </svg>
-                Cite this moment
-              </span>
-              <div className="studio-cite-actions">
-                <button
-                  type="button"
-                  className="studio-cite-button"
-                  disabled={!citationCanonicalUrl}
-                  onClick={() => { void handleCitationCopy('link') }}
-                >
-                  Copy link
-                </button>
-                <button
-                  type="button"
-                  className="studio-cite-button ghost"
-                  disabled={!citationPlainText}
-                  onClick={openCitationDialog}
-                >
-                  Copy citation
-                </button>
-              </div>
-            </section>
-          )}
           videoTitle={videoDisplayTitle}
           modelSlot={modelStageElement}
           videoSlot={videoElement}
@@ -3500,10 +3808,12 @@ export default function EvidenceObjectApp() {
           }
           onSelectRailItem={selectStudioRailItem}
           clipSequence={studioClipSequence}
+          nextClip={nextClip}
           activeClipId={activeClipId}
           onSelectClip={handleSequenceSelection}
           searchSlot={(
             <StudioSearch
+              key={page.playback?.video_id}
               currentVideoStableId={page.playback?.video_id || ''}
               currentObjectPublicId={page.object?.id || ''}
               currentProjectSlug={page.object?.project_slug || ''}
@@ -3511,20 +3821,6 @@ export default function EvidenceObjectApp() {
               onOpen={handleStudioSearchOpen}
               formatClock={formatClock}
             />
-          )}
-          overlaySlot={(
-            <>
-              {citationDialog}
-              {citationFeedback ? (
-                <p
-                  className={`evidence-citation-status studio-citation-status ${citationFeedback.startsWith('Copy failed') ? 'error' : ''}`.trim()}
-                  role="status"
-                  aria-live="polite"
-                >
-                  {citationFeedback}
-                </p>
-              ) : null}
-            </>
           )}
         />
       </>
@@ -3578,7 +3874,7 @@ export default function EvidenceObjectApp() {
             </div>
             <div className="evidence-hero-meta">
               <div>
-                <span className="public-experience-eyebrow">Selected moment</span>
+                <span className="public-experience-eyebrow">Selected passage</span>
                 <strong>{focusLabel(activeFocus.source)}</strong>
                 <p className="muted">{formatFocusWindow(activeFocus)}</p>
               </div>
