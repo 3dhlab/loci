@@ -68,6 +68,12 @@ docker compose build web
 docker compose up -d --no-deps --wait web
 ```
 
+## Exchange multi-recording drafts
+
+Adding a private time range alone does not publish a clip.
+
+Use the [shared editor and CLI guide](annotation-drafts.md) to label each clip, check a sequence, export it for review and load a revision as a new annotation.
+
 ## Scope and remaining work
 
 Single-range mapping and placement exist in the current console. This guide

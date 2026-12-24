@@ -3203,6 +3203,45 @@ class SmokeTests(unittest.TestCase):
         )
         self.assertEqual(intra_attrib["attribution_mode"], "unavailable")
 
+    def test_z_private_playlist_notes_survive_reopen_and_stay_out_of_public_outputs(self):
+        slug = "obj-private-review-notes"
+        candidate = self._publish_embed_candidate(website_object_id=slug)
+        object_id = candidate["object"]["id"]
+        annotation_id = candidate["annotation_ids"][0]
+        path = f"/api/v1/objects/model-annotations/{annotation_id}"
+        notes = {"speaker_label": "private-speaker-7136", "caption_language": "private-language-8247"}
+
+        def reopen():
+            response = self.client.get(f"/api/v1/objects/{object_id}/model/annotations", headers=self.headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            return next(row for row in response.json() if row["id"] == annotation_id)
+
+        entry = reopen()["playlist"][0]
+        saved = self.client.patch(path, headers=self.headers, json={
+            "is_published": False, "playlist": [{**entry, **notes}],
+        })
+        self.assertEqual(saved.status_code, 200, saved.text)
+        private = reopen()
+        self.assertFalse(private["is_published"])
+        self.assertEqual(private["playlist"][0], {**entry, **notes})
+
+        # Exercise the same annotation in public output so exclusion cannot pass vacuously.
+        published = self.client.patch(path, headers=self.headers, json={"is_published": True})
+        self.assertEqual(published.status_code, 200, published.text)
+        self.assertEqual(reopen()["playlist"], private["playlist"])
+        evidence = self.client.get(f"/api/v1/public/evidence/objects/{slug}")
+        preview = self.client.get(f"/api/v1/public/objects/{object_id}/preview")
+        manifest, _ = build_projection()
+        exported = next(row for row in manifest["object_model_annotations"] if row["id"] == annotation_id)
+        self.assertEqual(exported["playlist_json"][0]["clip_id"], entry["clip_id"])
+        for response in (evidence, preview):
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIn(exported["website_annotation_id"], response.text)
+            for marker in notes.values():
+                self.assertNotIn(marker, response.text)
+        for marker in notes.values():
+            self.assertNotIn(marker, json.dumps(manifest))
+
     def test_z_public_projection_exports_embed_metadata_and_clips(self):
         candidate = self._publish_embed_candidate(website_object_id="obj-projection-pilot")
         self._seed_visual_window_for_transcript(

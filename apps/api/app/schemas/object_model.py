@@ -60,11 +60,17 @@ class ObjectModelAnnotationPlaylistEntry(BaseModel):
     end_ms: int
 
 
+class AuthoringPlaylistEntry(ObjectModelAnnotationPlaylistEntry):
+    """Editorial review fields remain outside the public playlist schema."""
+    speaker_label: str | None = Field(default=None, max_length=255)
+    caption_language: str | None = Field(default=None, max_length=64)
+
+
 class ObjectModelAnnotationCreate(BaseModel):
     video_id: UUID
     clip_id: UUID | None = None
     transcript_segment_id: UUID | None = None
-    title: str
+    title: str = Field(max_length=255)
     description: str | None = None
     point_x: float
     point_y: float
@@ -75,14 +81,14 @@ class ObjectModelAnnotationCreate(BaseModel):
     camera_json: dict | None = None
     start_ms: int
     end_ms: int
-    playlist: list[ObjectModelAnnotationPlaylistEntry] | None = None
+    playlist: list[AuthoringPlaylistEntry] | None = None
 
 
 class ObjectModelAnnotationUpdate(BaseModel):
     video_id: UUID | None = None
     clip_id: UUID | None = None
     transcript_segment_id: UUID | None = None
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=255)
     description: str | None = None
     point_x: float | None = None
     point_y: float | None = None
@@ -93,7 +99,7 @@ class ObjectModelAnnotationUpdate(BaseModel):
     camera_json: dict | None = None
     start_ms: int | None = None
     end_ms: int | None = None
-    playlist: list[ObjectModelAnnotationPlaylistEntry] | None = None
+    playlist: list[AuthoringPlaylistEntry] | None = None
     review_status: AnnotationReviewStatus | None = None
     is_published: bool | None = None
 
@@ -116,7 +122,7 @@ class ObjectModelAnnotationResponse(BaseModel):
     normal_y: float | None
     normal_z: float | None
     camera_json: dict | None
-    playlist: list[ObjectModelAnnotationPlaylistEntry] = Field(default_factory=list)
+    playlist: list[AuthoringPlaylistEntry] = Field(default_factory=list)
     start_ms: int
     end_ms: int
     review_status: AnnotationReviewStatus
