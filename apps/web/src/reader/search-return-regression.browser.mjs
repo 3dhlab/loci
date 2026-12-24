@@ -36,10 +36,16 @@ try {
  await page.locator('.reader-match-details summary').first().click()
  assert.equal(await page.getByText('Generated visual description',{exact:true}).first().isVisible(),true)
  await page.screenshot({path:resolve(artifactRoot,'search-desktop.png'),fullPage:true})
- const scroll = 350
- await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), scroll)
- await page.waitForFunction(top => window.scrollY === top, scroll)
- await page.getByRole('button',{name:'Open evidence at 00:02',exact:true}).first().click()
+ const open = page.getByRole('button', { name: 'Open evidence at 00:02', exact: true }).first()
+ // Chromium may adjust the scroll anchor between scrollTo and the actual
+ // click. Measure the departure independently, before the app saves history.
+ await open.evaluate(button => {
+   window.scrollTo({ top: 350, behavior: 'instant' })
+   button.addEventListener('click', () => { window.departureY = window.scrollY }, { capture: true, once: true })
+ })
+ await open.click()
+ const scroll = await page.evaluate(() => window.departureY)
+ assert.ok(scroll > 0, 'Leave from a scrolled result, away from the page top')
  await page.locator('.reader-selection:visible').first().waitFor()
  // Simulate results arriving before their final layout is tall enough.
  const compact = await page.addStyleTag({ content: '#public-main-content { max-height: 60vh; overflow: hidden }' })
@@ -50,7 +56,7 @@ try {
  assert.equal(requests.at(-1).query,'synthetic')
  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
  assert.equal(await page.evaluate(() => history.state.readerScrollY), scroll)
- assert.ok(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight < 350))
+ assert.ok(await page.evaluate(y => document.documentElement.scrollHeight - innerHeight < y, scroll))
  await compact.evaluate(style => style.remove())
  await page.waitForFunction(y=>Math.abs(scrollY-y)<3,scroll)
  await page.setViewportSize({width:390,height:844})
