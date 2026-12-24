@@ -10,7 +10,7 @@ Transcript locates the selected lines. Copy link saves the evidence location. Ci
 
 Published timed transcript lines supply a WebVTT caption track. Deployments with a Content Security Policy must permit `blob:` caption/media URLs in the applicable media policy. The interface preserves source-provided text and makes no additional transcription-review or speaker-verification claim.
 
-The public gallery requests up to twelve objects and falls back to three on earlier servers. Optional counts come from the public manifest. On objects with several recordings the server supplies a public recording identifier per clip. The reader checks each recording against the selected object and model before switching the player, captions and credits together. The changes require no database migration.
+The public gallery requests up to twelve objects and falls back to three on earlier servers. Optional counts come from the public manifest. On objects with several recordings the server supplies a public recording identifier per clip. The reader checks each recording against the selected object and model before switching the player, captions and credits together. A recording can play without a transcript or a known duration. The reader checks known time bounds and keeps the initial model and recording available if another recording fails validation. A short notice explains why some clips are missing. The changes require no database migration.
 
 From `apps/web`, run the normal checks:
 

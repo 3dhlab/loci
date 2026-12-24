@@ -3125,6 +3125,7 @@ export default function EvidenceObjectApp() {
           <div className="evidence-video-stage">
             {videoElement}
           </div>
+          {page.recordingNotice && <p role="status">{page.recordingNotice}</p>}
           {videoLoadError ? <p className="error">{videoLoadError}</p> : null}
         </>
       ) : (
@@ -3748,7 +3749,7 @@ export default function EvidenceObjectApp() {
           videoRef={videoRef}
           modelDeferred={modelCanvasDeferredForMobile}
           videoError={videoLoadError}
-          playbackNotice={playbackNotice}
+          playbackNotice={[playbackNotice, page.recordingNotice].filter(Boolean).join(' ')}
           citationTools={citationTools}
           readerSelection={readerSelection}
           relatedChoices={relatedChoices}

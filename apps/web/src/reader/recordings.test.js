@@ -42,7 +42,11 @@ test('identical times retain recording identity, stable geometry and correct pin
 for (const [reason,mutate] of Object.entries({
   'another object': p=>{p.object.id='elsewhere'},
   'wrong model': p=>{p.model.model_url='/other'},
-  'missing transcript': p=>{delete p.transcript},
+  'malformed transcript': p=>{p.transcript.segments=null},
+  'wrong focus': p=>{p.focus.video_id='one'},
+  'empty stream': p=>{p.playback.video_stream_url=' '},
+  'invalid duration': p=>{p.playback.duration_ms='500'},
+  'out of bounds seek': p=>{p.playback.seek_ms=501},
   'stale transcript': p=>{p.transcript.video_id='one'},
   'stale recording': p=>{p.playback.video_id='one'},
   'duplicated stream': p=>{p.playback.video_stream_url='/media/one'},
@@ -52,7 +56,13 @@ for (const [reason,mutate] of Object.entries({
 })) test('refuse a source with '+reason,async()=>{
   const next=response('two')
   mutate(next)
-  await assert.rejects(withRecordings(response('one'),()=>next),/Recording details/)
+  const page=await withRecordings(response('one'),()=>next)
+  assert.equal(page.playback.video_id,'one')
+  assert.equal(page.model.model_url,'/model')
+  assert.match(page.recordingNotice,/unavailable/)
+  assert.deepEqual(page.annotations[0].related_clip_ids,['clip-one'])
+  assert.deepEqual(page.clips.map(c=>c.id),['clip-one'])
+  assert.throws(()=>recordingPage(page,'two',10),/Recording details/)
 })
 test('reject a deep link resolved on the wrong clock and partially bound metadata',async()=>{
   const start=response('one')
@@ -61,4 +71,50 @@ test('reject a deep link resolved on the wrong clock and partially bound metadat
   delete start.focus.clip_id
   delete start.clips[1].video_id
   await assert.rejects(withRecordings(start,response))
+})
+
+test('a landing recording without clips remains the initial view and can be restored',async()=>{
+  const initial=response('landing')
+  delete initial.focus.clip_id
+  const page=await withRecordings(initial,response)
+  assert.equal(page.playback,initial.playback)
+  assert.equal(recordingPage(recordingPage(page,'two',10),'landing',0).transcript,initial.transcript)
+})
+test('missing transcript clears the previous text and preserves the alternate',async()=>{
+  const next=response('two')
+  delete next.transcript
+  const page=await withRecordings(response('one'),()=>next)
+  assert.deepEqual(recordingPage(page,'two',10).transcript,{video_id:'two',segments:[]})
+  assert.equal(page.recordingNotice,undefined)
+})
+test('unknown duration allows valid seeks while enforcing every known bound',async()=>{
+  for(const duration of [undefined,null]){
+    const next=response('two')
+    next.playback.duration_ms=duration
+    const page=await withRecordings(response('one'),()=>next)
+    assert.equal(recordingPage(page,'two',10).playback.window_end_ms,null)
+    for(const ms of [-1,Infinity,NaN,1.2]) assert.throws(()=>recordingPage(page,'two',ms))
+    assert.throws(()=>recordingPage(page,'one',501))
+  }
+})
+test('a failed alternate cannot displace a valid sibling or leave a wrong-clock pin',async()=>{
+  const initial=response('landing')
+  delete initial.focus.clip_id
+  initial.selected_annotation={id:'lost',related_clip_ids:['clip-one']}
+  initial.annotations.push(initial.selected_annotation)
+  const page=await withRecordings(initial,id=>{
+    if(id==='one') throw new Error('offline')
+    return response(id)
+  })
+  assert.equal(page.selected_annotation,null)
+  assert.deepEqual(page.annotations,[{id:'pin',related_clip_ids:['clip-two']}])
+  assert.equal(recordingPage(page,'two',10).playback.video_id,'two')
+  assert.deepEqual(page.citation_attribution_timeline.map(b=>b.video_id),['landing','two'])
+})
+test('a bad initial identity or known overrun fails before any alternate request',async()=>{
+  for(const change of [p=>p.focus.object_id='other',p=>p.playback.duration_ms=99,p=>p.model.model_url='']){
+    const page=response('one')
+    change(page)
+    await assert.rejects(withRecordings(page,()=>assert.fail()),/Recording details/)
+  }
 })

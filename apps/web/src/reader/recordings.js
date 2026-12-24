@@ -1,40 +1,81 @@
-// Resolve alternate public metadata once. Loading a recording never downloads
-// its video until the user chooses it. Single-recording pages keep their API.
+// Resolve public metadata once. Only the chosen video needs to load.
 function requireMatch(ok) {
   if (!ok) throw new Error('Recording details do not match this object. Reload to try again.')
 }
 
+const identified = value => typeof value === 'string' && Boolean(value.trim())
+const within = (ms, duration) => Number.isSafeInteger(ms) && ms >= 0 && (duration == null || ms <= duration)
+
+function validateRecording(row, id, page, streams) {
+  const media = row?.playback
+  const duration = media?.duration_ms
+  requireMatch(row?.object?.id === page.object.id && row.focus?.object_id === page.object.id &&
+    row.focus.video_id === id && row.model?.model_url === page.model.model_url &&
+    media?.video_id === id && identified(media.video_stream_url) && !streams.has(media.video_stream_url.trim()))
+  requireMatch(duration == null || (Number.isSafeInteger(duration) && duration >= 0))
+  for (const ms of [media.seek_ms, media.window_start_ms, media.window_end_ms,
+    row.focus.seek_ms, row.focus.start_ms, row.focus.end_ms]) {
+    if (ms != null) requireMatch(within(ms, duration))
+  }
+  const transcript = row.transcript ?? { video_id: id, segments: [] }
+  requireMatch(transcript.video_id === id && Array.isArray(transcript.segments))
+  requireMatch(Array.isArray(row.clips) && row.clips.length === page.clips.length)
+  const index = new Map(row.clips.map(c => [c.id, c]))
+  requireMatch(index.size === page.clips.length && page.clips.every(c => {
+    const match = index.get(c.id)
+    return identified(c.id) && match && match.video_id === c.video_id &&
+      match.start_ms === c.start_ms && match.end_ms === c.end_ms &&
+      (c.video_id !== id || (within(c.start_ms, duration) && within(c.end_ms, duration) && c.end_ms > c.start_ms))
+  }))
+  const bands = (row.citation_attribution_timeline ?? []).filter(b => b.video_id === id)
+  return { source: { playback: media, transcript, citation_attribution: row.citation_attribution }, bands }
+}
+
 export async function withRecordings(page, fetchRecording) {
   const clips = page?.clips || []
-  if (!clips.some(c => c.video_id)) return page
-  const ids = new Set(clips.map(c => c.video_id))
-  const initial = page.playback.video_id
-  requireMatch(ids.has(initial) && [...ids].every(id => typeof id === 'string' && id.trim()))
-  const selected = page.focus?.clip_id || page.selected_clip?.id
-  if (selected) requireMatch(clips.some(c => c.id === selected && c.video_id === initial))
+  if (clips.every(c => c.video_id == null)) return page // legacy single recording
+  const initial = page.playback?.video_id
+  requireMatch(identified(page.object?.id) && identified(page.model?.model_url) &&
+    identified(initial) && clips.every(c => identified(c.video_id)))
+  for (const selected of [page.focus?.clip_id, page.selected_clip?.id]) {
+    if (selected != null) requireMatch(clips.some(c => c.id === selected && c.video_id === initial))
+  }
   const recordings = new Map()
   const streams = new Set()
   const timeline = []
-  for (const id of ids) {
-    const row = id === initial ? page : await fetchRecording(id)
-    const media = row?.playback
-    requireMatch(row?.object?.id === page.object.id && row?.focus?.object_id === page.object.id &&
-      row.focus.video_id === id && row.model?.model_url === page.model?.model_url &&
-      media?.video_id === id && media.video_stream_url && !streams.has(media.video_stream_url) &&
-      row.transcript?.video_id === id && Array.isArray(row.transcript.segments))
-    const index = new Map(row.clips?.map(c => [c.id, c]))
-    requireMatch(index.size === clips.length && clips.every(c => {
-      const match = index.get(c.id)
-      return match && match.video_id === c.video_id && match.start_ms === c.start_ms &&
-        match.end_ms === c.end_ms && c.start_ms >= 0 && c.end_ms > c.start_ms &&
-        (c.video_id !== id || c.end_ms <= media.duration_ms)
-    }))
-    const bands = row.citation_attribution_timeline || []
-    timeline.push(...bands.filter(b => b.video_id === id))
-    streams.add(media.video_stream_url)
-    recordings.set(id, { playback: media, transcript: row.transcript, citation_attribution: row.citation_attribution })
+  function add(row, id) {
+    const { source, bands } = validateRecording(row, id, page, streams)
+    streams.add(source.playback.video_stream_url.trim())
+    recordings.set(id, source)
+    timeline.push(...bands)
   }
-  return { ...page, recordings, citation_attribution_timeline: timeline }
+
+  // The landing recording may have no published clips. Reserve its stream first.
+  add(page, initial)
+  const ids = new Set(clips.map(c => c.video_id))
+  ids.delete(initial)
+  for (const id of ids) {
+    try {
+      add(await fetchRecording(id), id)
+    } catch {
+      // A failed or mismatched alternate must never play on the current clock.
+      continue
+    }
+  }
+  const result = { ...page, ...recordings.get(initial), recordings, citation_attribution_timeline: timeline }
+  if (recordings.size === ids.size + 1) return result
+
+  const available = clips.filter(c => recordings.has(c.video_id))
+  const allowed = new Set(available.map(c => c.id))
+  // Drop pins whose entire sequence failed, so they cannot fall back to an unrelated timestamp.
+  function availablePin(pin) {
+    if (!pin?.related_clip_ids?.length) return pin
+    const related = pin.related_clip_ids.filter(id => allowed.has(id))
+    return related.length ? { ...pin, related_clip_ids: related } : null
+  }
+  return { ...result, clips: available, annotations: (page.annotations || []).map(availablePin).filter(Boolean),
+    selected_annotation: availablePin(page.selected_annotation),
+    recordingNotice: 'Some recordings are unavailable. Other recordings still play.' }
 }
 
 export function currentRecording(page, clip) {
@@ -43,9 +84,9 @@ export function currentRecording(page, clip) {
 
 export function recordingPage(page, videoId, start) {
   const source = page.recordings.get(videoId)
-  requireMatch(source && start >= 0 && start <= source.playback.duration_ms)
+  requireMatch(source && within(start, source.playback.duration_ms))
   // Keep the object, geometry, annotations and authored order by reference.
   return { ...page, ...source, switched: true, selected_annotation: null, selected_clip: null,
     focus: { source: 'video', object_id: page.object.id, video_id: videoId, seek_ms: start, start_ms: start },
-    playback: { ...source.playback, seek_ms: start, window_start_ms: start, window_end_ms: source.playback.duration_ms } }
+    playback: { ...source.playback, seek_ms: start, window_start_ms: start, window_end_ms: source.playback.duration_ms ?? null } }
 }
