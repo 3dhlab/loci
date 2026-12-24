@@ -1,7 +1,9 @@
 # Visual authoring in the local demo
 
-[Watch the 3D Humanities Lab walkthrough](media/demo-authoring/loci-demo-authoring.mp4)
+[Watch the generated cube walkthrough](media/demo-authoring/loci-demo-authoring.mp4?raw=1)
 or read its [timed text description](media/demo-authoring/transcript.md).
+
+The stock demo starts with one recording. At 00:16 the walkthrough uses prepared, simulated API responses to show a second recording. To repeat that step locally, link a second recording to your object before importing the revised draft.
 
 This source includes a signed-in visual console for selecting a video range,
 placing an annotation on a model, reviewing it, and making it visible to local
@@ -65,6 +67,12 @@ annotation in the console. To restore the public-only build:
 docker compose build web
 docker compose up -d --no-deps --wait web
 ```
+
+## Exchange multi-recording drafts
+
+Adding a private time range alone does not publish a clip.
+
+Use the [shared editor and CLI guide](annotation-drafts.md) to label each clip, check a sequence, export it for review and load a revision as a new annotation.
 
 ## Scope and remaining work
 
