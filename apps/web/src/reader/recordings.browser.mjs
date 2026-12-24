@@ -8,6 +8,7 @@ let rangeFirst = false
 let repeatSource = false
 let singleRecording = false
 const fixture = await startReaderFixture(0, (data, params) => {
+  assert.equal(params.revision, undefined, 'public requests must ignore local preview revisions')
   const first = data.playback.video_id
   const second = 'synthetic-video-b'
   data.clips[0].video_id = first
@@ -64,7 +65,7 @@ try {
   await routeReaderDevelopmentApi(page, fixture.origin)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
-  const url = fixture.origin + '/evidence/objects/synthetic-object?studio=1'
+  const url = fixture.origin + '/evidence/objects/synthetic-object?studio=1&preview=12'
   const pin = page.locator('.studio-rail-item').filter({ hasText: 'Vessel rim annotation' })
   const chips = page.locator('.studio-clip-chip')
   const waitForSource = alternate => page.waitForFunction(alt => {
@@ -116,6 +117,7 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     await bar.getByRole('button', { name: 'Copy link', exact: true }).click()
     const params = new URL(await page.evaluate(() => window.lastCopy)).searchParams
+    assert.equal(params.has('preview'), false)
     assert.equal(params.get('clip'), clip || null)
     if (!clip) assert.equal(params.get('annotation'), 'synthetic-annotation-01')
   }

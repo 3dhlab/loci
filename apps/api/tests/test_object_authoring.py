@@ -45,6 +45,11 @@ def test_two_recordings_one_annotation(sample):
     assert second['citation_attribution']['speaker_label']=='d'
     assert second['selected_clip']['stream_url']=='/preview/vessel/5/part-d/clip.mp4'
     assert second['annotations']==first['annotations']
+    assert first['canonical_url'] == '/evidence/objects/vessel?preview=5&annotation=rim'
+    assert second['canonical_url'] == '/evidence/objects/vessel?preview=5&clip=part-d'
+    assert evidence(row)['canonical_url'] == '/evidence/objects/vessel?preview=5'
+    timed = evidence(row, video_id='d', seek_ms=1200)
+    assert timed['canonical_url'] == '/evidence/objects/vessel?preview=5&video=d&t=1200'
     with pytest.raises(KeyError):
         evidence(row,clip_id='missing')
 

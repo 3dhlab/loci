@@ -111,6 +111,9 @@ export default function ReaderActions({ record, formats, format, setFormat, onTr
         <button type="button" aria-label="Close citation dialog" onClick={closeCitation}><SymbolIcon name="close"/></button>
       </div>
       <div className="reader-citation-body">
+        {import.meta.env.VITE_LOCAL_AUTHORING === '1' && (
+          <p>This link opens a private revision in your local workspace. Use a published record for a public citation.</p>
+        )}
         <div className="reader-formats" role="radiogroup" aria-label="Citation format">
           {formats.map(option => <label key={option.id}>
             <input type="radio" name="citation-format" checked={format === option.id}

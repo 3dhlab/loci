@@ -40,6 +40,10 @@ Open http://127.0.0.1:18875/author in the same account. Use a trusted single-use
 5. Choose **Save draft**. Open **Review** and choose **Prepare preview**. Each clip gets a decoded MP4, JPEG poster and time-adjusted WebVTT track. **Open reader** shows the prepared version. A later save leaves the last completed preview available.
 6. **Load v…** brings an earlier revision into the editor. Review its differences and save to append another revision. Export local changes before reopening a stale tab. Unsaved edits live in the browser tab.
 
+### Citing a private preview
+
+**Copy link** and **Cite** refer to the prepared revision you are viewing. Reopening a clip link after a later edit returns to the earlier version, including its original timing and speaker. Keep these links private. They work only while the same workspace is served at the same local address and port, with that revision and its media intact. Use a published record for a public citation.
+
 ## Camera controls
 
 **Reset view** returns the canvas to the last saved object opening. It leaves the draft unchanged. **Fit object** frames all the geometry, including when the saved opening was a close-up. **Set object opening** changes the starting pose in the draft. **Undo opening change** cancels that edit.

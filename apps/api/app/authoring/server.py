@@ -1,6 +1,8 @@
 """Standalone preview. Never mounts the production router or a publication command."""
 from threading import Lock
-from fastapi import FastAPI, Request, HTTPException, UploadFile
+from urllib.parse import urlencode
+
+from fastapi import FastAPI, Request, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -37,8 +39,18 @@ def evidence(row, clip_id=None, annotation_id=None, video_id=None, seek_ms=None)
     who = next((b for b in video.credits if b.start_ms <= seek < b.end_ms), None)
     frame = dict(title=doc.title, summary=doc.summary)
     camera = row['body']['camera']
+    # Resolve “latest” once. Reloads and other recordings must use this same snapshot.
+    query = {'preview': row['rev']}
+    if clip:
+        query['clip'] = clip.id
+    elif selected:
+        query['annotation'] = selected['id']
+    elif video_id or seek_ms is not None:
+        query['video'] = video.id
+        if seek_ms is not None:
+            query['t'] = seek
     data = PublicEvidencePageResponse(
-        canonical_url='/evidence/objects/'+doc.id, page=frame,
+        canonical_url=f'/evidence/objects/{doc.id}?{urlencode(query)}', page=frame,
         object=dict(id=doc.id, **frame, project_name=doc.collection, external_url=doc.source_url or None,
                     poster_url='/media/'+doc.poster),
         model=dict(model_url='/media/'+doc.model, default_camera=camera, selected_camera=camera),
@@ -149,7 +161,8 @@ def build(store, web, port):
 
     @app.get('/api/v1/public/evidence/objects/{key}')
     def page(key: str, clip_id: str | None = None, annotation_id: str | None = None,
-             video_id: str | None = None, seek_ms: int | None = None, revision: int | None = None):
+             video_id: str | None = None, seek_ms: int | None = None,
+             revision: int | None = Query(default=None, ge=1, le=2147483647)):
         return evidence(store.read(key, revision, preview=True), clip_id, annotation_id, video_id, seek_ms)
 
     @app.get('/')

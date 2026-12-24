@@ -12,6 +12,12 @@ const fixture = path => fileURLToPath(new URL('../fixtures/' + path, import.meta
 const track = name => fileURLToPath(new URL('../../../../docs/media/object-authoring/' + name, import.meta.url))
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+// Keep test links inside the disposable browser rather than the OS clipboard.
+await page.context().addInitScript(() => {
+  Object.defineProperty(navigator, 'clipboard', { value: {
+    writeText: async value => { window.copiedLink = value },
+  } })
+})
 const errors = []
 page.on('pageerror', err => errors.push(err.message))
 await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort())
@@ -117,6 +123,46 @@ async function createObject() {
   await page.getByText('Private preview ready', { exact: true }).waitFor()
 }
 
+async function checkPreviewCitation(reader, row) {
+  const pin = row.body.annotations[0]
+  const clip = pin.clips[1]
+  const passage = reader.locator('.reader-inline-passage')
+  await passage.getByRole('button', { name: 'Copy link', exact: true }).click()
+  const copied = await reader.evaluate(() => window.copiedLink)
+  const url = new URL(copied)
+  assert.equal(url.origin, origin)
+  assert.equal(url.searchParams.get('preview'), String(row.rev))
+  assert.equal(url.searchParams.get('clip'), clip.id)
+  assert.equal(url.searchParams.get('annotation_context'), pin.id)
+  await passage.getByRole('button', { name: 'Cite', exact: true }).click()
+  const citation = await reader.locator('.reader-citation[open] textarea').inputValue()
+  assert.ok(citation.includes(copied) && citation.includes('Sam Example') && citation.includes('Color study'))
+
+  // After recovery, revision 3 is current. Replay revision 1 and check every
+  // recording request, even though the restored content matches the original.
+  url.searchParams.set('preview', '1')
+  const requests = []
+  reader.on('request', request => {
+    const target = new URL(request.url())
+    if (target.pathname === '/api/v1/public/evidence/objects/color-study') requests.push(target.searchParams)
+  })
+  await reader.goto(url.href)
+  for (const reload of [false, true]) {
+    if (reload) await reader.reload()
+    await passage.filter({ hasText: 'Sam Example' }).filter({ hasText: 'Violet marks' }).waitFor()
+    await reader.waitForFunction(({ media, start }) => {
+      const player = document.querySelector('video')
+      return player?.readyState && !player.seeking && player.currentSrc.endsWith(media) &&
+        Math.abs(player.currentTime * 1000 - start) < 100
+    }, { media: row.body.recordings[1].media, start: clip.start_ms })
+    assert.equal(reader.url(), url.href)
+    assert.ok(requests.some(query => query.get('clip_id') === clip.id))
+    assert.ok(requests.some(query => query.get('video_id') === row.body.recordings[0].id))
+    assert.ok(requests.every(query => query.get('revision') === '1'))
+    requests.length = 0
+  }
+}
+
 async function verifyReader(revision) {
   const row = await (await page.request.get(origin + '/local/color-study')).json()
   assert.equal(row.rev, revision)
@@ -161,6 +207,7 @@ async function verifyReader(revision) {
     const v = document.querySelector('video')
     return v.paused && Math.abs(v.currentTime - 3.75) < .12
   })
+  await checkPreviewCitation(reader, row)
   await reader.close()
   await page.reload()
   await ready()
