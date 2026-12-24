@@ -1,20 +1,23 @@
-# Hosted Loci walkthrough
+# From a model detail to a citation
 
-[Watch the complete 50.1-second walkthrough](hosted-walkthrough.mp4) · [Find the hosted collection link](../../README.md#hosted-research-instance)
+[Watch the one-minute tour](hosted-walkthrough.mp4?raw=1) · [Download the description track](hosted-walkthrough.vtt) · [Open the hosted collection](../../README.md#hosted-research-instance)
 
-The example follows **Field Museum Spoon** from the LIB 2025 VR Object Interpretations collection. It shows published research content, 3D annotations, synchronized video and transcript navigation, link copying, and citation formats. Two short excerpts of the original interview audio play during the matching video passages. The original recording’s visible captions and credits are retained.
+The silent recording follows one annotation across two interpretations. The author credits and recording times change together.
 
-## Steps shown
+| Time | Action |
+| --- | --- |
+| 00:00–00:05 | Browse the seven objects. Choose Orisa Epistemology Project. |
+| 00:05–00:13 | Open Horse Rider. Wait for the model to become interactive. |
+| 00:13–00:16 | Drag the textured sculpture to rotate it. |
+| 00:16–00:20 | Select Headdress. The Baálẹ̀ of Ẹdẹ speaks first. |
+| 00:20–00:24 | Turn on captions. The player shows the translation. |
+| 00:24–00:29 | Choose Next clip to hear Akin Ogundiran on the same detail. |
+| 00:29–00:33 | Pin this passage to hold its text and citation. |
+| 00:33–00:37 | Use Transcript to see the surrounding timed lines. |
+| 00:37–00:44 | Choose Copy link. A selectable link is available if the browser blocks automatic copying. |
+| 00:44–00:55 | Choose Cite. Check the speaker, recording date and range, then select a style and copy the reference. |
+| 00:55–01:00 | Close the dialog and return to the object. |
 
-- **0.0–4.2 seconds:** Explore the hosted collection.
-- **4.2–8.2 seconds:** Open an object.
-- **8.2–22.4 seconds:** Rotate the model, select an annotation, and play its interpretation.
-- **22.4–25.8 seconds:** Switch to Focus view.
-- **25.8–35.0 seconds:** Select a transcript line and watch its matching captioned passage.
-- **35.0–39.5 seconds:** Copy an evidence link.
-- **39.5–44.8 seconds:** Choose and copy a citation.
-- **44.8–50.1 seconds:** Explore the prototype invitation and animated Loci mark.
+On a phone, use **Load 3D model** when prompted. A still is a preview. The model is ready when it responds to rotation and its annotations are available. During ordinary playback the passage advances with the clips. **Pin** holds one selection for comparison. **Unpin** resumes following the player.
 
-The cursor moves continuously between actions and clears the player during the transcript passage. The application remains visible beneath the closing treatment: the homepage’s converge mark animates above the invitation on a light panel over a softly blurred, paused interface.
-
-Walkthrough recording and editing: **Unlock Digital**. The maintainer has permission to show the participants in this edited video. Inclusion grants no reuse license for the walkthrough, previews or depicted research content. Underlying collection datasets, source interviews and source models remain outside this repository. [Media provenance](README.md) describes the recording and revision.
+The first recording credits Alhaji Suleiman Àjàgbé Ògúnbùkọ́lá, the Baálẹ̀ of Ẹdẹ. The second credits Akin Ogundiran. The published object belongs to the Orisa Epistemology Project. [Media credits and terms](README.md).

@@ -1,18 +1,20 @@
-# Loci local demo and authoring walkthrough
+# Make a reusable annotation
 
-This 40.7-second video is silent. The headings and pointer demonstrate the
-following actions on the generated sample cube. The written
-[authoring guide](../../demo-authoring.md) provides setup, detailed steps and cleanup.
+[Watch the 33-second tour](loci-demo-authoring.mp4?raw=1) · [WebVTT](loci-demo-authoring.vtt) · [Local setup](../../demo-authoring.md)
 
-| Time | Demonstrated action |
+This silent example uses the real 3D Model editor with two generated recording entries and simulated API responses.
+
+| Time | Action |
 | --- | --- |
-| 0.0–7.6s | Rotate the cube in the public reader and select its Top edge annotation. The linked chapter plays while the chosen model view remains in place. |
-| 7.6–13.1s | In Analysis, select the sample video and set its range to 0–4000 milliseconds. |
-| 13.1–16.9s | Map the range to 3D and click the cube's surface to capture a placement point. |
-| 16.9–20.6s | Enter the title “Blue square” and create the private annotation. |
-| 20.6–25.6s | Refine the point on the front face and save the annotation. |
-| 25.6–30.2s | Open the private preview and review the front-face chapter, selected range and transcript. |
-| 30.2–34.2s | Publish this annotation using its individual publication control. |
-| 34.2–40.7s | Open the public evidence page and select “Blue square” to verify the model pin and 0–4 second playback window. |
+| 00:00–00:03 | Choose the cube in 3D Model. Name the front face and set the first range to 0–4000 milliseconds. |
+| 00:03–00:06 | Choose Capture point on model and click the cube surface. |
+| 00:06–00:12 | Add the range. Enter a clip title, speaker and caption language. |
+| 00:12–00:16 | Open Exchange a draft and export a private JSON copy. |
+| 00:16–00:18 | Paste the checked draft. The second source uses prepared, simulated responses. The stock demo starts with one recording. |
+| 00:18–00:21 | Check the draft against the loaded model and recordings. Review both speakers in order. |
+| 00:21–00:25 | Load the revision as a new annotation. |
+| 00:25–00:27 | Trim the second clip to end at 7850 milliseconds. |
+| 00:27–00:30 | Create the annotation in the simulated private workspace. |
+| 00:30–00:33 | Inspect the saved sequence and its two recording labels. |
 
-The demo code improvements and video are a 3D Humanities Lab contribution.
+The original annotation stays available when you create a separate draft. Review the recording and caption timing before deciding what to publish. See [credits and scope](README.md).
