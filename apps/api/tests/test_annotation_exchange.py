@@ -44,3 +44,17 @@ def test_legacy_edit_cannot_silently_remove_private_review_notes(monkeypatch):
         )
     assert exc.value.status_code == 409
     assert annotation.playlist_json[0]["speaker_label"] == "Sam Example"
+
+
+def test_annotation_title_limit_on_create_and_update():
+    import pytest
+    from pydantic import ValidationError
+    from app.schemas.object_model import ObjectModelAnnotationCreate, ObjectModelAnnotationUpdate
+
+    required = dict(video_id=uuid4(), point_x=0, point_y=0, point_z=1, start_ms=0, end_ms=4000)
+    for schema, fields in [(ObjectModelAnnotationCreate, required), (ObjectModelAnnotationUpdate, {})]:
+        for char in ("A", "ẹ", "𐐀"):
+            title = char * 255
+            assert schema(title=title, **fields).title == title
+            with pytest.raises(ValidationError, match="255 characters"):
+                schema(title=title + char, **fields)

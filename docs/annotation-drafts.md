@@ -11,6 +11,8 @@ A draft describes one point on one existing model and an ordered set of recordin
 5. Paste a revision into **Draft JSON**, choose **Check draft**, and compare the sequence. Check the model point, time bounds, clip links and participant attribution. **Load as new annotation** replaces the unsaved form. Export any unsaved work first. You can still discard the new form.
 6. Choose **Create annotation** when ready. Review the private result and reopen it to verify order and placement. The ordinary **Save** action for an existing annotation edits that record. Use the new-annotation path for experiments.
 
+Use an annotation title of up to 255 characters. Saving a private time range alone does not publish a clip. Public playback requires a separately published clip linked to that range.
+
 Speaker and caption-language fields are editorial review notes on the private playlist. Public credits and timed captions come from their reviewed source records. The application keeps the new fields outside the public playlist schema. Upgrade the console and API together. An older API could discard these fields. A newer API rejects replacement of reviewed sequences by clients that omit the review fields.
 
 ## Try the offline CLI

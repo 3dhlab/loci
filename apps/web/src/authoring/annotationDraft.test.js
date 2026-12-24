@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -38,5 +40,29 @@ test('reject a different workspace, changed bytes or invalid editable evidence',
     const w = workspace(d)
     change(d)
     assert.throws(() => createPlan(d, w))
+  }
+})
+
+test('editor export and offline check and plan enforce 255 Unicode characters before POST', () => {
+  const script = fileURLToPath(new URL('../../../../scripts/annotation.mjs', import.meta.url))
+  for (const char of ['A', 'ẹ', '𐐀']) {
+    const d = example()
+    const w = workspace(d)
+    d.title = char.repeat(255)
+    const { body } = createPlan(d, w)
+    assert.equal(exportDraft(body, w.model, w.videos).title, d.title)
+    assert.throws(() => exportDraft({ ...body, title: d.title + char }, w.model, w.videos), /255 characters/)
+    for (const action of ['check', 'plan']) {
+      const run = title => spawnSync(process.execPath, [script, action, '-'], {
+        input: JSON.stringify({ ...d, title }), encoding: 'utf8',
+      })
+      const good = run(d.title)
+      assert.equal(good.status, 0, good.stderr)
+      if (action === 'plan') assert.equal(JSON.parse(good.stdout).body.title, d.title)
+      const bad = run(d.title + char)
+      assert.equal(bad.status, 1)
+      assert.equal(bad.stdout, '')
+      assert.match(bad.stderr, /255 characters/)
+    }
   }
 })

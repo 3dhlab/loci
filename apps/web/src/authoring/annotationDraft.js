@@ -15,6 +15,12 @@ function keys(item, allowed, where) {
 const axes = ['x', 'y', 'z']
 const number = value => value == null || String(value).trim() === '' ? NaN : Number(value)
 
+// Count Unicode code points like PostgreSQL and Pydantic, including supplementary characters.
+export function annotationTitleError(title) {
+  if (typeof title !== 'string' || !title.trim()) return 'Annotation title is required.'
+  return [...title].length > 255 ? 'Shorten the annotation title to 255 characters or fewer.' : ''
+}
+
 export function sequenceEntry(row, index) {
   return {
     video_id: row.video_id,
@@ -28,6 +34,8 @@ export function sequenceEntry(row, index) {
 
 export function exportDraft(edit, model, videos) {
   check(model, 'Choose a model first.')
+  const error = annotationTitleError(edit.title)
+  check(!error, error)
   const playlist = (edit.playlist.length ? edit.playlist : [edit]).map(sequenceEntry)
   const recordings = Array.from(new Set(playlist.map(c => c.video_id)), id => {
     const video = videos.find(v => v.id === id)
@@ -50,7 +58,9 @@ export function validateDraft(d, workspace) {
   keys(d, ['schema','object_id','model_id','model_sha256','title','description','point','normal','recordings','playlist'], 'Draft')
   check(d.schema === version, 'Expected ' + version)
   check(uuid.test(d.object_id) && uuid.test(d.model_id) && sha.test(d.model_sha256), 'Check the object, model and model checksum.')
-  check(typeof d.title === 'string' && d.title.trim() && typeof d.description === 'string', 'Enter a title and a text description (which may be empty).')
+  const error = annotationTitleError(d.title)
+  check(!error, error)
+  check(typeof d.description === 'string', 'Enter a text description (which may be empty).')
   const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
   check(vector(d.point), 'Capture a point on the model.')
   check(d.normal === null || (vector(d.normal) && Math.hypot(...d.normal) > 0), 'Use three normal coordinates or null.')

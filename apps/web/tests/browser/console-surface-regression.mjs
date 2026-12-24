@@ -242,7 +242,16 @@ try {
 
   await page.getByRole('button', { name: '3D Model', exact: true }).click()
   const editor = page.locator('.model-sidebar .card').filter({ has: page.getByRole('heading', { name: 'Annotation Editor', exact: true }) })
-  await editor.getByPlaceholder('Annotation title', { exact: true }).fill('Untouched point review probe')
+  const titleInput = editor.getByPlaceholder('Annotation title', { exact: true })
+  const createAnnotation = editor.getByRole('button', { name: 'Create annotation', exact: true })
+  for (const char of ['A', '𐐀']) {
+    await titleInput.fill(char.repeat(256))
+    await editor.getByRole('alert').filter({ hasText: '255 characters' }).waitFor()
+    assert.equal(await createAnnotation.isDisabled(), true)
+    await titleInput.fill(char.repeat(255))
+    assert.equal(await createAnnotation.isEnabled(), true)
+  }
+  await titleInput.fill('Untouched point review probe')
   await editor.getByPlaceholder('Start ms', { exact: true }).fill('0')
   await editor.getByPlaceholder('End ms', { exact: true }).fill('4000')
   await editor.getByRole('button', { name: 'Create annotation', exact: true }).click()

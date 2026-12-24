@@ -70,7 +70,7 @@ class ObjectModelAnnotationCreate(BaseModel):
     video_id: UUID
     clip_id: UUID | None = None
     transcript_segment_id: UUID | None = None
-    title: str
+    title: str = Field(max_length=255)
     description: str | None = None
     point_x: float
     point_y: float
@@ -88,7 +88,7 @@ class ObjectModelAnnotationUpdate(BaseModel):
     video_id: UUID | None = None
     clip_id: UUID | None = None
     transcript_segment_id: UUID | None = None
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=255)
     description: str | None = None
     point_x: float | None = None
     point_y: float | None = None

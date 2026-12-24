@@ -1,5 +1,5 @@
 import DraftExchange from './authoring/DraftExchange.jsx'
-import { sequenceEntry } from './authoring/annotationDraft.js'
+import { annotationTitleError, sequenceEntry } from './authoring/annotationDraft.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -771,6 +771,7 @@ export default function App() {
   const [annotationFilter, setAnnotationFilter] = useState('ALL')
   const [placementMode, setPlacementMode] = useState(false)
   const [annotationEdit, setAnnotationEdit] = useState(emptyAnnotationDraft())
+  const titleError = annotationTitleError(annotationEdit.title)
   const [viewerVideoId, setViewerVideoId] = useState('')
   const [viewerTranscript, setViewerTranscript] = useState(null)
   const [viewerSegments, setViewerSegments] = useState([])
@@ -2822,8 +2823,8 @@ export default function App() {
       setError('Select an object with an uploaded model first.')
       return
     }
-    if (!annotationEdit.title.trim()) {
-      setError('Annotation title is required.')
+    if (titleError) {
+      setError(titleError)
       return
     }
     if (!annotationEdit.video_id) {
@@ -5896,9 +5897,14 @@ export default function App() {
                           <input
                             placeholder="Annotation title"
                             aria-label="Annotation title"
+                            aria-invalid={Boolean(annotationEdit.title && titleError)}
+                            aria-describedby={annotationEdit.title && titleError ? 'annotation-title-error' : undefined}
                             value={annotationEdit.title}
                             onChange={(e) => setAnnotationEdit((prev) => ({ ...prev, title: e.target.value }))}
                           />
+                          {annotationEdit.title && titleError && (
+                            <p role="alert" id="annotation-title-error">{titleError}</p>
+                          )}
                           <textarea
                             placeholder="Annotation note"
                             aria-label="Annotation note"
@@ -5999,7 +6005,7 @@ export default function App() {
                             </p>
                           </div>
                           <div className="topbar-actions">
-                            <button type="button" disabled={modelBusy || !modelDetail} onClick={saveModelAnnotation}>
+                            <button type="button" disabled={modelBusy || !modelDetail || Boolean(annotationEdit.title && titleError)} onClick={saveModelAnnotation}>
                               {annotationEdit.id ? 'Save annotation' : 'Create annotation'}
                             </button>
                             <button type="button" className="ghost" disabled={modelBusy || !modelDetail} onClick={startModelAnnotationPlacement}>
