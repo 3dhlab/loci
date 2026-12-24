@@ -5,6 +5,7 @@ Start with the [quickstart](../README.md#quickstart) for a local demonstration u
 ## Use Loci
 
 - [Generated sample and content workflow](demo.md): installation, upgrades, API authoring, sample refresh and replacing the model or video.
+- [Private object authoring](object-authoring.md) with the editor and CLI, [timed walkthrough](media/object-authoring/README.md) and [recovery drill](object-authoring-recovery.md).
 - [Visual authoring](demo-authoring.md): select a video range, place a pin, preview privately and publish an annotation.
 - [Viewer and playback behavior](viewer-camera-continuity.md): camera continuity, annotation selection and bounded playback.
 - [Public theme configuration](public-theme-configuration.md): supported appearance settings.

@@ -279,6 +279,7 @@ export async function getEmbedObjectManifest(websiteObjectId) {
 export async function getPublicEvidencePage(websiteObjectId, { clip, annotation, video, t } = {}) {
   return apiRequest(
     `/api/v1/public/evidence/objects/${encodeURIComponent(websiteObjectId)}${queryString({
+      ...(import.meta.env?.VITE_LOCAL_AUTHORING === '1' ? { revision: new URLSearchParams(window.location.search).get('preview') } : {}),
       clip_id: clip,
       annotation_id: annotation,
       video_id: video,

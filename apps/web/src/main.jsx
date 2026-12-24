@@ -9,6 +9,9 @@ import { readWindowLocation, subscribeToLocationChanges } from './lib/navigation
 import { isStudioSurfaceEnabled, resolveStudioPaletteSync } from './public/studioSurface'
 import './styles.css'
 
+const ObjectStudio = import.meta.env.VITE_LOCAL_AUTHORING === '1'
+  ? React.lazy(() => import('./authoring/ObjectStudio'))
+  : null
 const ConsoleApp = React.lazy(() => import('./App'))
 const EmbedObjectApp = React.lazy(() => import('./embed/EmbedObjectApp'))
 const EvidenceObjectApp = React.lazy(() => import('./evidence/EvidenceObjectApp'))
@@ -80,6 +83,7 @@ class RootErrorBoundary extends React.Component {
 }
 
 function rootAppForPath(pathname, search) {
+  if (ObjectStudio && (pathname === '/public' || pathname === '/author' || pathname.startsWith('/author/'))) return ObjectStudio
   if (pathname === '/public' || pathname.startsWith('/public/')) {
     return PublicBrowseApp
   }

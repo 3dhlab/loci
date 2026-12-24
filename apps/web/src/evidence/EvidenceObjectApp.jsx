@@ -654,6 +654,7 @@ function annotationsToCanvas(annotations) {
     normal_y: annotation.normal_y ?? null,
     normal_z: annotation.normal_z ?? null,
     camera_json: annotation.camera || null,
+    savedView: annotation.use_authored_angle === true ? annotation.camera : null,
     related_clip_ids: Array.isArray(annotation.related_clip_ids) ? annotation.related_clip_ids : [],
     review_status: 'ACTIVE'
   }))
