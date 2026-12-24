@@ -25,15 +25,19 @@ def test_recording_binding_requires_matching_clip_and_video():
         _clip_summary_response("Demo", clip, manifest)
 
 
-@pytest.mark.parametrize("include_matching_clip", [False, True])
+@pytest.mark.parametrize("second_range", [None, (9500, 11000), (2000, 4100), (1900, 4000), (2000, 4000)])
 @pytest.mark.parametrize("annotation_id", [None, "pin"])
-def test_annotation_range_keeps_its_recording_and_related_choices(annotation_id, include_matching_clip):
+def test_annotation_range_keeps_its_recording_and_related_choices(annotation_id, second_range):
     a = SimpleNamespace(id=uuid4(), stable_video_id="a")
     b = SimpleNamespace(id=uuid4(), stable_video_id="b")
     videos = {v.id: v for v in (a, b)}
     b1 = SimpleNamespace(id=uuid4(), video_id=b.id, website_clip_id="b1", start_ms=6000, end_ms=9000)
-    a1 = SimpleNamespace(id=uuid4(), video_id=a.id, website_clip_id="a1", start_ms=2000, end_ms=4000)
-    clips = [b1, a1] if include_matching_clip else [b1]
+    clips = [b1]
+    if second_range:
+        clips.append(SimpleNamespace(
+            id=uuid4(), video_id=a.id, website_clip_id="a2", start_ms=second_range[0], end_ms=second_range[1],
+        ))
+    matching = clips[-1] if second_range == (2000, 4000) else None
     by_id = {c.id: c for c in clips}
     pin = SimpleNamespace(
         id=uuid4(), website_annotation_id="pin", video_id=a.id, clip_id=None, start_ms=2000, end_ms=4000,
@@ -48,7 +52,7 @@ def test_annotation_range_keeps_its_recording_and_related_choices(annotation_id,
         annotations=[pin], annotation_entries_by_internal_id=entries, clip_entries=public_clips,
         clips_by_uuid=by_id, videos_by_uuid=videos,
     )
-    assert (default.video_id, default.seek_ms, default.clip_id) == ("a", 2000, "a1" if include_matching_clip else None)
+    assert (default.video_id, default.seek_ms, default.clip_id) == ("a", 2000, "a2" if matching else None)
     inputs = dict(
         annotations=[pin], annotations_by_website_id={"pin": pin}, clips=clips, clips_by_uuid=by_id,
         clips_by_website_id=public_clips, videos=[a, b], videos_by_uuid=videos,
@@ -56,10 +60,13 @@ def test_annotation_range_keeps_its_recording_and_related_choices(annotation_id,
     )
     focus = _resolve_focus(annotation_id=annotation_id, clip_id=None, **inputs)
     assert focus.source == ("annotation" if annotation_id else "default")
-    assert focus.selected_clip is (a1 if include_matching_clip else None)
+    assert focus.selected_clip is matching
     assert (focus.selected_video, focus.seek_ms, focus.start_ms, focus.end_ms) == (a, 2000, 2000, 4000)
-    explicit = _resolve_focus(annotation_id=None, clip_id="b1", **inputs)
-    assert (explicit.selected_video, explicit.selected_clip, explicit.start_ms, explicit.end_ms) == (b, b1, 6000, 9000)
+    for clip in clips:
+        explicit = _resolve_focus(annotation_id=None, clip_id=clip.website_clip_id, **inputs)
+        assert explicit.selected_video is videos[clip.video_id]
+        assert explicit.selected_clip is clip
+        assert (explicit.seek_ms, explicit.start_ms, explicit.end_ms) == (clip.start_ms, clip.start_ms, clip.end_ms)
     manifest = SimpleNamespace(
         annotations_by_internal_id=entries,
         videos_by_public_id={"a": SimpleNamespace(internal_id=a.id), "b": SimpleNamespace(internal_id=b.id)},

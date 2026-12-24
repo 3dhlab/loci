@@ -5,12 +5,16 @@ import { startReaderFixture, routeReaderDevelopmentApi } from './readerFixtureSe
 
 let mismatch = false
 let rangeFirst = false
+let repeatSource = false
 const fixture = await startReaderFixture(0, (data, params) => {
   const first = data.playback.video_id
   const second = 'synthetic-video-b'
   data.clips[0].video_id = first
   data.clips[1].video_id = second
-  if (params.video_id === second) {
+  // Positive control: the opening clip genuinely matches the pin on A.
+  Object.assign(data.annotations[0], { video_id: first, end_ms: 4000 })
+  const alternate = params.video_id === second || params.clip_id === data.clips[1].id
+  if (alternate) {
     data.focus.video_id = data.playback.video_id = second
     data.playback.video_stream_url += '?alternate=1'
     data.playback.duration_ms = null
@@ -19,18 +23,27 @@ const fixture = await startReaderFixture(0, (data, params) => {
   }
   if (rangeFirst) {
     const pin = data.annotations[0]
-    const clip = data.clips[1]
-    const alternate = params.video_id === second
-    Object.assign(pin, { video_id: first, end_ms: 4000, related_clip_ids: [clip.id] })
+    const later = { id: 'synthetic-clip-a2', title: 'Later on A', video_id: first, start_ms: 9500, end_ms: 11000 }
+    data.clips = repeatSource ? [data.clips[1], later] : [data.clips[1]]
+    Object.assign(pin, { video_id: first, end_ms: 4000, related_clip_ids: data.clips.map(c => c.id) })
     data.annotations = [pin]
-    data.clips = [clip]
-    if (!alternate) {
+    const direct = data.clips.find(c => c.id === params.clip_id)
+    if (!params.video_id) {
+      const { start_ms, end_ms } = direct || pin
       data.selected_annotation = pin
-      Object.assign(data.focus, { annotation_id: pin.id, seek_ms: 2000, start_ms: 2000, end_ms: 4000 })
-      Object.assign(data.playback, { seek_ms: 2000, window_end_ms: 4000 })
-    } else {
+      data.selected_clip = direct ? { ...direct, video_id: null } : null
+      Object.assign(data.focus, { source: direct ? 'clip' : data.focus.source, clip_id: direct?.id || null,
+        annotation_id: pin.id, seek_ms: start_ms, start_ms, end_ms })
+      Object.assign(data.playback, { seek_ms: start_ms, window_start_ms: start_ms, window_end_ms: end_ms })
+      if (direct) data.canonical_url = data.canonical_url.split('?')[0] + '?clip=' + direct.id
+    }
+    const band = data.citation_attribution_timeline[0]
+    if (alternate) {
       data.transcript = { video_id: second, segments: [{ start_ms: 6000, end_ms: 9000, text: 'Alternate interpretation' }] }
-      data.citation_attribution_timeline = [{ ...data.citation_attribution_timeline[0], video_id: second, speaker_label: 'Alternate Speaker' }]
+      data.citation_attribution_timeline = [{ ...band, video_id: second, speaker_label: 'Alternate Speaker' }]
+    } else {
+      data.citation_attribution_timeline = [{ ...band, end_ms: 9500 },
+        { ...band, start_ms: 9500, speaker_label: 'Later Speaker' }]
     }
   }
   return data
@@ -60,6 +73,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('.model-canvas-loading-overlay.active'))
   await pin.tap()
   await waitForSource(false)
+  assert.equal(await chips.first().getAttribute('aria-pressed'), 'true')
   await chips.nth(1).tap()
   await waitForSource(true)
   assert.equal(await page.locator('video track').count(), 0)
@@ -78,40 +92,74 @@ try {
   mismatch = false
   rangeFirst = true
   page.setDefaultTimeout(7000)
-  const checkCitation = async alternate => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: {
+    writeText: async text => { window.lastCopy = text },
+  }}))
+  const opening = { at: 2, speaker: 'Synthetic Speaker', time: '00:02–00:04' }
+  const b1 = { at: 6, speaker: 'Alternate Speaker', time: '00:06–00:09', clip: 'synthetic-clip-b' }
+  const a2 = { at: 9.5, speaker: 'Later Speaker', time: '00:09–00:11', clip: 'synthetic-clip-a2' }
+  const checkCitation = async ({ speaker, time, clip }) => {
     const bar = page.locator('.reader-inline-passage')
     await bar.getByRole('button', { name: 'Cite', exact: true }).click()
     const dialog = page.locator('.reader-citation[open] textarea')
     const text = await dialog.inputValue()
-    assert.match(text, alternate ? /Alternate Speaker/ : /Synthetic Speaker/)
-    assert.match(text, alternate ? /00:06–00:09/ : /00:02–00:04/)
-    assert.match(text, alternate ? /clip=synthetic-clip-b/ : /annotation=synthetic-annotation-01/)
-    assert.doesNotMatch(text, alternate ? /Synthetic Speaker/ : /Alternate Speaker|clip=synthetic-clip-b/)
+    assert.ok(text.includes(speaker) && text.includes(time), text)
+    assert.ok(text.includes(clip ? 'clip=' + clip : 'annotation=synthetic-annotation-01'), text)
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
+    await bar.getByRole('button', { name: 'Copy link', exact: true }).click()
+    const params = new URL(await page.evaluate(() => window.lastCopy)).searchParams
+    assert.equal(params.get('clip'), clip || null)
+    if (!clip) assert.equal(params.get('annotation'), 'synthetic-annotation-01')
   }
-  for (const suffix of ['', '&annotation=synthetic-annotation-01']) {
-    await page.goto(url + suffix)
+  const checkLanding = async target => {
     await chips.first().waitFor()
-    assert.equal(await chips.count(), 1)
-    assert.equal(await chips.first().getAttribute('aria-pressed'), 'false')
-    await page.waitForFunction(() => {
+    await page.waitForFunction(({ at, alternate }) => {
       const video = document.querySelector('video')
-      return video && !video.currentSrc.includes('alternate=1') && Math.abs(video.currentTime - 2) < 0.1
-    }, null, { timeout: 7000 })
-    await checkCitation(false)
-    await chips.first().tap()
-    await waitForSource(true)
-    await checkCitation(true)
+      return video?.readyState && !video.seeking && video.currentSrc.includes('alternate=1') === alternate &&
+        Math.abs(video.currentTime - at) < 0.1
+    }, { at: target.at, alternate: target === b1 })
+    await checkCitation(target)
+  }
+  const returnToPin = async () => {
     await pin.tap()
     await waitForSource(false)
     await page.waitForFunction(() => {
       const video = document.querySelector('video')
       return video.paused && video.currentTime > 3.8 && video.currentTime <= 4
-    }, null, { timeout: 7000 })
-    await checkCitation(false)
+    })
+    assert.equal(await page.locator('.studio-clip-chip.is-active').count(), 0)
+    await checkCitation(opening)
   }
-  console.log('PASS object and annotation entry, opening range, explicit B clip, return to A, bounded playback and citations')
+  for (const repeat of [false, true]) {
+    repeatSource = repeat
+    for (const suffix of ['', '&annotation=synthetic-annotation-01']) {
+      await page.goto(url + suffix)
+      await checkLanding(opening)
+      assert.equal(await chips.count(), repeat ? 2 : 1)
+      assert.match(await chips.first().innerText(), /Second linked window/)
+      assert.equal(await page.locator('.studio-clip-chip.is-active').count(), 0)
+      await chips.first().tap()
+      await waitForSource(true)
+      await checkCitation(b1)
+      if (repeat) {
+        assert.match(await chips.last().innerText(), /Later on A/)
+        await chips.last().tap()
+        await page.waitForFunction(() => {
+          const v = document.querySelector('video')
+          return !v.paused && !v.currentSrc.includes('alternate=1') && v.currentTime >= 9.5 && v.currentTime < 11
+        })
+        await checkCitation(a2)
+      }
+      await returnToPin()
+    }
+  }
+  for (const target of [b1, a2]) {
+    await page.goto(url + '&clip=' + target.clip)
+    await checkLanding(target)
+    await returnToPin()
+  }
+  console.log('PASS object, annotation and direct links, B1 and later A2, return to opening range, stop, attribution and sharing')
   assert.deepEqual(errors, [])
   console.log('PASS 390×844 recording switch and return, captions, stable canvas and unavailable alternate')
 } finally {

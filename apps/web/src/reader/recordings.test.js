@@ -136,11 +136,42 @@ test('a clip link retains access to a different range-only recording', async () 
   const initial = response('two')
   initial.focus.source = 'clip'
   initial.selected_annotation = initial.annotations[0]
-  initial.selected_annotation.video_id = 'landing'
+  Object.assign(initial.selected_annotation, { video_id: 'landing', start_ms: 10, end_ms: 100 })
   const page = await withRecordings(initial, response)
   const byId = new Map(page.clips.map(c => [c.id, c]))
   assert.equal(annotationClip(page.selected_annotation, byId), undefined)
   assert.equal(annotationClip({ ...page.selected_annotation, video_id: 'two' }, byId).id, 'clip-two')
   assert.equal(recordingPage(page, 'landing', 10).playback.video_id, 'landing')
   assert.equal(page.playback.video_id, 'two')
+})
+
+test('an opening clip must match both bounds and the recording, regardless of playlist position', async () => {
+  for (const [start, end] of [[250, 350], [10, 110], [9, 100], [10, 100]]) {
+    const initial = response('one')
+    const pin = { id: 'pin', video_id: 'one', start_ms: 10, end_ms: 100,
+      related_clip_ids: ['clip-two', 'clip-one'] }
+    initial.annotations = [pin]
+    initial.selected_annotation = pin
+    initial.focus = { object_id: 'item', video_id: 'one', source: 'annotation', annotation_id: 'pin' }
+    Object.assign(initial.clips[0], { start_ms: start, end_ms: end })
+    const page = await withRecordings(initial, id => ({ ...response(id), clips: initial.clips }))
+    const match = start === 10 && end === 100
+    assert.equal(page.rangeLanding, !match)
+    assert.equal(annotationClip(pin, new Map(page.clips.map(c => [c.id, c])))?.id, match ? 'clip-one' : undefined)
+    assert.deepEqual(page.annotations[0].related_clip_ids, ['clip-two', 'clip-one'])
+  }
+})
+
+test('a stale same-recording clip on the annotation route cannot override its range', async () => {
+  const initial = response('one')
+  initial.selected_annotation = { ...initial.annotations[0], video_id: 'one', start_ms: 1, end_ms: 8 }
+  initial.annotations = [initial.selected_annotation]
+  initial.focus.source = 'annotation'
+  initial.selected_clip = initial.clips[0]
+  const page = await withRecordings(initial, response)
+  assert.equal(page.rangeLanding, true)
+  assert.equal(page.focus.clip_id, null)
+  assert.equal(page.selected_clip, null)
+  assert.equal(initial.focus.clip_id, 'clip-one')
+  assert.deepEqual(page.clips, initial.clips)
 })

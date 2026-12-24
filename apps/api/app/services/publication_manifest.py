@@ -220,11 +220,12 @@ def _default_focus(
 
 
 def annotation_focus_clip(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> Clip | None:
-    """Keep the opening range on its own recording. Other clips remain explicit choices."""
-    return next(
-        (clip for clip in annotation_related_clips(annotation, clips_by_uuid) if clip.video_id == annotation.video_id),
-        None,
-    )
+    """A later passage on the same recording is a separate choice."""
+    opening = (annotation.video_id, annotation.start_ms, annotation.end_ms)
+    for clip in annotation_related_clips(annotation, clips_by_uuid):
+        if (clip.video_id, clip.start_ms, clip.end_ms) == opening:
+            return clip
+    return None
 
 
 def annotation_related_clips(annotation: ObjectModelAnnotation, clips_by_uuid: dict[UUID, Clip]) -> list[Clip]:

@@ -71,10 +71,16 @@ export async function withRecordings(page, fetchRecording) {
   // Older servers identify the opening recording only through the resolved focus.
   const opening = isOpening && !selected.video_id ? { ...selected, video_id: initial } : selected
   const annotations = opening === selected ? pins : pins.map(pin => pin.id === opening.id ? opening : pin)
-  const rangeLanding = Boolean(isOpening && !page.focus.clip_id && !page.selected_clip &&
-    opening.related_clip_ids?.length && !clips.some(c => c.video_id === initial && opening.related_clip_ids.includes(c.id)))
+  const rangeLanding = Boolean(isOpening && opening.related_clip_ids?.length &&
+    !clips.some(c => opening.related_clip_ids.includes(c.id) && matchesOpening(opening, c)))
   const result = { ...page, ...recordings.get(initial), recordings, citation_attribution_timeline: timeline,
     annotations, selected_annotation: opening, rangeLanding }
+  // A cached response can still name a later clip on the correct recording.
+  // Keep the identity checks above and leave explicit clip routes untouched.
+  if (rangeLanding) {
+    result.focus = { ...page.focus, clip_id: null }
+    result.selected_clip = null
+  }
   if (recordings.size === ids.size + 1) return result
 
   const available = clips.filter(c => recordings.has(c.video_id))
@@ -91,9 +97,15 @@ export async function withRecordings(page, fetchRecording) {
     recordingNotice: 'Some recordings are unavailable. Other recordings still play.' }
 }
 
+export function matchesOpening(pin, clip) {
+  // Legacy pins without recording IDs use the ordered playlist.
+  return !pin.video_id || (clip.video_id === pin.video_id &&
+    clip.start_ms === pin.start_ms && clip.end_ms === pin.end_ms)
+}
+
 export function annotationClip(pin, clipMap) {
   return (pin?.related_clip_ids || []).map(id => clipMap.get(id))
-    .find(clip => clip && (!pin.video_id || clip.video_id === pin.video_id))
+    .find(clip => clip && matchesOpening(pin, clip))
 }
 
 export function currentRecording(page, clip) {

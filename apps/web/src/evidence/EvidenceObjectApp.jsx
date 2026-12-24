@@ -1,4 +1,4 @@
-import { annotationClip, currentRecording, recordingPage, withRecordings } from '../reader/recordings'
+import { annotationClip, currentRecording, matchesOpening, recordingPage, withRecordings } from '../reader/recordings'
 import { displayedPassage, emptyHolds, passageHolds } from '../reader/passageFollow'
 import { readerCitation } from '../reader/readerCitation'
 import { buildPassageSelection, passageSegments, retainPassageSelection } from '../reader/passage'
@@ -715,8 +715,10 @@ function buildClipMap(page) {
   }
   if (page?.selected_clip?.id) {
     clipMap.set(page.selected_clip.id, {
-      ...clipMap.get(page.selected_clip.id),
-      ...page.selected_clip
+      ...page.selected_clip,
+      // The validated summary owns the recording and bounds. Detail responses
+      // can omit the recording ID or serialize it as null.
+      ...clipMap.get(page.selected_clip.id)
     })
   }
   return clipMap
@@ -770,10 +772,10 @@ function buildMomentPlaybackClips(annotation, clipMap, page, { opening = false }
     }))
     .filter((clip) => clip.endMs === null || clip.endMs > clip.startMs)
   if (related.length) {
-    if (!opening || !annotation.video_id) return related
-    // A range without a matching clip plays alone. The complete sequence
-    // stays available when the reader explicitly chooses another recording.
-    const index = related.findIndex(window => clipMap.get(window.id).video_id === annotation.video_id)
+    if (!opening) return related
+    // A standalone range stops at its own end. Explicit choices still see
+    // the full playlist, including later passages on the same recording.
+    const index = related.findIndex(window => matchesOpening(annotation, clipMap.get(window.id)))
     if (index >= 0) return related.slice(index)
   }
   const startMs = Math.max(0, Math.floor(Number(annotation?.start_ms || 0)))
@@ -1480,13 +1482,16 @@ export default function EvidenceObjectApp() {
     ? page?.transcript?.segments?.[playbackSegmentIndex] || null
     : null
 
+  // A seek or an overlapping clip must not replace a selected standalone range.
+  const standaloneRange = momentSource === 'annotation' && !activeClipId && selectedAnnotation
   const playbackMatchedClip = useMemo(
-    () => findClipForTime(relatedClipSequence.filter(c => currentRecording(page, c)), currentMs, activeClipId),
-    [currentMs, relatedClipSequence, activeClipId, page]
+    () => standaloneRange ? null : findClipForTime(
+      relatedClipSequence.filter(c => currentRecording(page, c)), currentMs, activeClipId),
+    [currentMs, relatedClipSequence, activeClipId, page, standaloneRange]
   )
 
   const resolvedActiveClip = playbackMatchedClip || activeClip
-  const visibleSequenceActiveClipId = resolvedActiveClip?.id
+  const visibleSequenceActiveClipId = standaloneRange ? '' : resolvedActiveClip?.id
     || normalizeQueryValue(page?.focus?.clip_id)
     || normalizeQueryValue(page?.selected_clip?.id)
     || (visibleClipSequence.length === 1 && currentRecording(page, visibleClipSequence[0]) ? visibleClipSequence[0]?.id || '' : '')
