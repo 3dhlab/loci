@@ -89,8 +89,9 @@ const fixture = (url, requestParams = {}) => {
   const isClipFocus = requestedClipId === activeClip.id
   const isAnnotationFocus = requestedAnnotationId === annotationId || requestedAnnotationId === overlappingAnnotationId
   const initialSeek = isClipFocus ? activeClip.start_ms : isAnnotationFocus ? firstClip.start_ms : 0
-  const annotation = { id: annotationId, title: 'Vessel rim annotation', description: 'A generated spatial note.', start_ms: 2000, end_ms: 9000, point_x: 0, point_y: 0, point_z: 1, normal_x: 0, normal_y: 0, normal_z: 1, related_clip_ids: [firstClip.id, secondClip.id] }
-  const overlappingAnnotation = { id: overlappingAnnotationId, title: 'Synthetic body annotation', description: 'A second generated spatial note linked to the same clips.', start_ms: 2000, end_ms: 9000, point_x: -0.65, point_y: 0.35, point_z: 1, normal_x: 0, normal_y: 0, normal_z: 1, related_clip_ids: [firstClip.id, secondClip.id] }
+  // The API uses the first playlist entry for the pin’s own start and end.
+  const annotation = { id: annotationId, title: 'Vessel rim annotation', description: 'A generated spatial note.', start_ms: firstClip.start_ms, end_ms: firstClip.end_ms, point_x: 0, point_y: 0, point_z: 1, normal_x: 0, normal_y: 0, normal_z: 1, related_clip_ids: [firstClip.id, secondClip.id] }
+  const overlappingAnnotation = { id: overlappingAnnotationId, title: 'Synthetic body annotation', description: 'A second generated spatial note linked to the same clips.', start_ms: firstClip.start_ms, end_ms: firstClip.end_ms, point_x: -0.65, point_y: 0.35, point_z: 1, normal_x: 0, normal_y: 0, normal_z: 1, related_clip_ids: [firstClip.id, secondClip.id] }
   return {
     canonical_url: `http://127.0.0.1:${server.address().port}/evidence/objects/${objectSlug}${isClipFocus ? `?clip=${activeClip.id}` : isAnnotationFocus ? `?annotation=${annotationId}` : ''}`,
     page: { title: 'Synthetic annotation: vessel rim', summary: 'Generated browser regression fixture.' },

@@ -31,11 +31,20 @@ function validateRecording(row, id, page, streams) {
   return { source: { playback: media, transcript, citation_attribution: row.citation_attribution }, bands }
 }
 
+// An annotation can start with a standalone range and list other clips as
+// choices. A cached selection must not override that range on entry.
+function resolveOpening(page) {
+  const pin = page.selected_annotation
+  if (!pin?.related_clip_ids?.length || !['annotation', 'default'].includes(page.focus?.source)) return page
+  if (page.clips?.some(c => pin.related_clip_ids.includes(c.id) && matchesOpening(pin, c))) return page
+  return { ...page, rangeLanding: true, focus: { ...page.focus, clip_id: null }, selected_clip: null }
+}
+
 export async function withRecordings(page, fetchRecording) {
   const clips = page?.clips || []
   const pins = page?.annotations || []
   const pinIds = pins.map(pin => pin.video_id).filter(identified)
-  if (!pinIds.length && clips.every(c => c.video_id == null)) return page // legacy single recording
+  if (!pinIds.length && clips.every(c => c.video_id == null)) return resolveOpening(page)
   const initial = page.playback?.video_id
   requireMatch(identified(page.object?.id) && identified(page.model?.model_url) &&
     identified(initial) && clips.every(c => identified(c.video_id)))
@@ -71,16 +80,8 @@ export async function withRecordings(page, fetchRecording) {
   // Older servers identify the opening recording only through the resolved focus.
   const opening = isOpening && !selected.video_id ? { ...selected, video_id: initial } : selected
   const annotations = opening === selected ? pins : pins.map(pin => pin.id === opening.id ? opening : pin)
-  const rangeLanding = Boolean(isOpening && opening.related_clip_ids?.length &&
-    !clips.some(c => opening.related_clip_ids.includes(c.id) && matchesOpening(opening, c)))
-  const result = { ...page, ...recordings.get(initial), recordings, citation_attribution_timeline: timeline,
-    annotations, selected_annotation: opening, rangeLanding }
-  // A cached response can still name a later clip on the correct recording.
-  // Keep the identity checks above and leave explicit clip routes untouched.
-  if (rangeLanding) {
-    result.focus = { ...page.focus, clip_id: null }
-    result.selected_clip = null
-  }
+  const result = resolveOpening({ ...page, ...recordings.get(initial), recordings, citation_attribution_timeline: timeline,
+    annotations, selected_annotation: opening, rangeLanding: false })
   if (recordings.size === ids.size + 1) return result
 
   const available = clips.filter(c => recordings.has(c.video_id))
@@ -98,9 +99,9 @@ export async function withRecordings(page, fetchRecording) {
 }
 
 export function matchesOpening(pin, clip) {
-  // Legacy pins without recording IDs use the ordered playlist.
-  return !pin.video_id || (clip.video_id === pin.video_id &&
-    clip.start_ms === pin.start_ms && clip.end_ms === pin.end_ms)
+  // Single-recording responses omit video IDs, but still carry exact bounds.
+  return (pin.video_id == null || clip.video_id === pin.video_id) &&
+    clip.start_ms === pin.start_ms && clip.end_ms === pin.end_ms
 }
 
 export function annotationClip(pin, clipMap) {

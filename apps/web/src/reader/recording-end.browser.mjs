@@ -9,6 +9,7 @@ const executablePath = process.argv[3] || undefined
 let end = 12019
 const fixture = await startReaderFixture(0, data => ({
   ...data,
+  annotations: data.annotations.map(pin => ({ ...pin, start_ms: 10500, end_ms: end })),
   clips: [{ ...data.clips[0], start_ms: 10500, end_ms: end }, data.clips[1]],
 }))
 let browser

@@ -6,6 +6,7 @@ import { startReaderFixture, routeReaderDevelopmentApi } from './readerFixtureSe
 let mismatch = false
 let rangeFirst = false
 let repeatSource = false
+let singleRecording = false
 const fixture = await startReaderFixture(0, (data, params) => {
   const first = data.playback.video_id
   const second = 'synthetic-video-b'
@@ -25,7 +26,13 @@ const fixture = await startReaderFixture(0, (data, params) => {
     const pin = data.annotations[0]
     const later = { id: 'synthetic-clip-a2', title: 'Later on A', video_id: first, start_ms: 9500, end_ms: 11000 }
     data.clips = repeatSource ? [data.clips[1], later] : [data.clips[1]]
+    if (singleRecording) data.clips = [later]
     Object.assign(pin, { video_id: first, end_ms: 4000, related_clip_ids: data.clips.map(c => c.id) })
+    if (singleRecording) {
+      // The public API omits recording IDs when the object has just one video.
+      delete pin.video_id
+      delete later.video_id
+    }
     data.annotations = [pin]
     const direct = data.clips.find(c => c.id === params.clip_id)
     if (!params.video_id) {
@@ -160,6 +167,19 @@ try {
     await returnToPin()
   }
   console.log('PASS object, annotation and direct links, B1 and later A2, return to opening range, stop, attribution and sharing')
+  singleRecording = true
+  for (const suffix of ['', '&annotation=synthetic-annotation-01']) {
+    await page.goto(url + suffix)
+    await checkLanding(opening)
+    assert.equal(await chips.count(), 1)
+    await chips.first().tap()
+    await checkCitation(a2)
+    await returnToPin()
+  }
+  await page.goto(url + '&clip=' + a2.clip)
+  await checkLanding(a2)
+  await returnToPin()
+  console.log('PASS single recording, standalone opening, explicit later clip, direct link and return')
   assert.deepEqual(errors, [])
   console.log('PASS 390×844 recording switch and return, captions, stable canvas and unavailable alternate')
 } finally {

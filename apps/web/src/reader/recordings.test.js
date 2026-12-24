@@ -20,6 +20,31 @@ test('existing unbound single-source pages keep their payload and need zero addi
   page.clips.forEach(c=>delete c.video_id)
   assert.equal(await withRecordings(page,()=>assert.fail()),page)
 })
+
+test('single recording keeps the authored range unless both clip boundaries match', async () => {
+  for (const video_id of [null, undefined]) {
+    for (const [start_ms, end_ms] of [[250, 350], [10, 110], [9, 100], [10, 100]]) {
+      const clip = { id: 'later', video_id, start_ms, end_ms }
+      const pin = { id: 'pin', video_id, start_ms: 10, end_ms: 100, related_clip_ids: [clip.id] }
+      const byId = new Map([[clip.id, clip]])
+      const exact = start_ms === 10 && end_ms === 100
+      assert.equal(annotationClip(pin, byId), exact ? clip : undefined)
+      for (const source of ['annotation', 'default', 'clip']) {
+        const initial = { clips: [clip], annotations: [pin], selected_annotation: pin,
+          focus: { source, clip_id: clip.id }, selected_clip: clip }
+        const page = await withRecordings(initial, () => assert.fail('unexpected recording request'))
+        if (exact || source === 'clip') assert.equal(page, initial)
+        else {
+          assert.equal(page.rangeLanding, true)
+          assert.equal(page.selected_clip, null)
+          assert.equal(page.focus.clip_id, null)
+          assert.equal(initial.focus.clip_id, clip.id)
+          assert.deepEqual(page.clips, [clip])
+        }
+      }
+    }
+  }
+})
 test('identical times retain recording identity, stable geometry and correct pinned credit',async()=>{
   let reads=0
   const first=await withRecordings(response('one'),id=>{reads++;return response(id)})
