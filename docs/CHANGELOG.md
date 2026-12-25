@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.0
+
+- Follow a [passage across recordings](reader-ui.md), copy a link or cite it, then return to the original search results. Standalone passages stop at their authored end. [PR #23](https://github.com/3dhlab/loci/pull/23)
+- [Exchange private annotation drafts](annotation-drafts.md) between the editor and offline CLI. Titles are limited to 255 characters. Editorial notes stay out of public playlists. [PR #24](https://github.com/3dhlab/loci/pull/24)
+- [Build a complete object locally](object-authoring.md) with the optional editor or CLI. Prepare a private preview and recover saved revisions. A local citation keeps its original revision, clip and speaker. It requires the same workspace, address, port and retained media. [PR #26](https://github.com/3dhlab/loci/pull/26)
+- Follow the [three timed tours](media/README.md). The hosted research presentation has separate permissions and grants no reuse rights. [PR #25](https://github.com/3dhlab/loci/pull/25)
+- Run pinned GitHub Actions on Node 24. Web development still uses Node 22 and the API uses Python 3.12. [PR #27](https://github.com/3dhlab/loci/pull/27)
+
+Unlock Digital contributed the reader, draft exchange, authoring workspace and walkthroughs. The 3D Humanities Lab contributed citation corrections, regression coverage, CI updates and release integration.
+
+### Upgrading from v0.3.2
+
+Back up the database and media, keep the environment file and volumes, and follow the [upgrade guide](demo.md#upgrade-an-existing-installation) to rebuild the API and web images. No new schema migration or demo refresh is required. Use a separate private PostgreSQL workspace for local object authoring and [test recovery](object-authoring-recovery.md) before relying on it.
+
+### Dependency advisory
+
+The API retains Pillow 13.0.0. [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) lists no patched version as of 25 December 2026. The Lab found no direct use of the affected ImageMath operations in Loci. Review any custom image processing separately.
+
 ## v0.3.2
 
 - Updated the web dependency lockfile to cross-spawn 7.1.2, glob 14.0.9, minimatch 11.0.19 and semver 6.3.2 to address dependency advisories. Updated the supporting matcher and synchronized the dependency notices.
