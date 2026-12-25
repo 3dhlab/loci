@@ -1,0 +1,58 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.440
+Create Color study in the Teaching collection. Give it a stable ID and accession.
+
+00:00:03.440 --> 00:00:07.800
+Add the generated cube as a GLB, then choose a PNG cover.
+
+00:00:07.800 --> 00:00:12.760
+Add the forward color sequence. Enter its title, speaker credit and date.
+
+00:00:12.760 --> 00:00:16.200
+Import timed text, check the lines and mark the first recording reviewed.
+
+00:00:16.200 --> 00:00:20.160
+Add the reverse sequence and give it a separate credit.
+
+00:00:20.160 --> 00:00:26.120
+Check the second track against its own timeline. Confirm the review.
+
+00:00:26.120 --> 00:00:28.160
+Wait for live 3D. Choose Place annotation and click the cube.
+
+00:00:28.160 --> 00:00:35.040
+Name the pin Upper edge. Rotate, set its angle, reset the view and preview the pin.
+
+00:00:35.040 --> 00:00:42.920
+Add The front face. Trim to 250–3900 ms and play the range.
+
+00:00:42.920 --> 00:00:46.960
+Add The far face. Choose the second recording and set 500–3750 ms.
+
+00:00:46.960 --> 00:00:50.920
+Check permissions and pin placement. Run Check files and edits in Review.
+
+00:00:50.920 --> 00:00:55.400
+Save the draft. Version 1 opens with a two-clip annotation.
+
+00:00:55.400 --> 00:01:00.800
+Return to Review and prepare the private preview. Then open the reader.
+
+00:01:00.800 --> 00:01:05.320
+Select Upper edge to play the blue sequence credited to Robin Example.
+
+00:01:05.320 --> 00:01:09.280
+Choose Next clip. The violet sequence, text and Sam Example credit appear together.
+
+00:01:09.280 --> 00:01:13.200
+Reopen the saved object. The pin and both clips remain editable.
+
+00:01:13.200 --> 00:01:15.200
+Use author read to export a new JSON file for the same object.
+
+00:01:15.200 --> 00:01:18.400
+Run author check on that file to validate the document.
+
+00:01:18.400 --> 00:01:24.000
+Run author plan against revision 1. There are no changes or issues.

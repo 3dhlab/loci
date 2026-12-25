@@ -24,6 +24,12 @@ From a release archive, start at `python3 scripts/demo/init-env.py`. Use `docker
 
 Open [localhost:8080/public](http://localhost:8080/public), select **Demo cube**, and choose an annotation. The [demo guide](docs/demo.md) covers setup details, upgrades, API authoring and replacing the sample content. The [authoring guide](docs/demo-authoring.md) enables the optional visual console.
 
+## Private object authoring
+
+[Build an object in the local editor or CLI](docs/object-authoring.md). Place a pin on a model, link clips from two recordings, and check each speaker’s transcript in the reader. The private workspace keeps a history of saved revisions.
+
+[Watch the 84-second walkthrough and follow the timed guide](docs/media/object-authoring/README.md) · [Download the MP4](docs/media/object-authoring/object-authoring.mp4?raw=1) · [Test backup and recovery](docs/object-authoring-recovery.md)
+
 ## Documentation
 
 - [Architecture](docs/architecture.md) · [API](apps/api/README.md) · [Web](apps/web/README.md)

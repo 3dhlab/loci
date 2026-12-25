@@ -3,6 +3,7 @@ import { Html, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Box3, Spherical, SRGBColorSpace, Vector3 } from 'three'
 
+import { fitObject, guidedOrbit } from '../lib/authorCamera'
 import BrandMotion from './BrandMotion'
 import ModelViewerErrorBoundary from './ModelViewerErrorBoundary'
 import { computeAnnotationFitView } from '../lib/focusCamera'
@@ -674,6 +675,11 @@ function annotationShift(camera, controls, annotation) {
   const offset = camera.position.clone().sub(target)
   const orbit = new Spherical().setFromVector3(offset)
   if (!(orbit.radius > 0)) return null
+  const saved = normalizeCameraView(annotation.savedView)
+  if (saved) {
+    const move = guidedOrbit(saved, target, offset, xyz, camera)
+    if (move) return move
+  }
   const point = new Vector3(...xyz)
   const surface = focusAnnotationNormal(annotation)
   let turn = 0
@@ -699,9 +705,10 @@ function annotationShift(camera, controls, annotation) {
   return { target, offset, pan, turn }
 }
 
-function useAnnotationFraming({ enabled, viewKey, ready, reducedMotion, camera, controlsRef, targetRef, normalizedCameraView, focusAnnotation, paused }) {
+function useAnnotationFraming({ enabled, homeRequest, viewKey, ready, reducedMotion, camera, controlsRef, targetRef, normalizedCameraView, focusAnnotation, paused }) {
   const { invalidate } = useThree()
   const initialized = useRef(false)
+  const lastHome = useRef(null)
   const focused = useRef('')
   const flight = useRef(null)
 
@@ -717,7 +724,13 @@ function useAnnotationFraming({ enabled, viewKey, ready, reducedMotion, camera, 
 
   const apply = (controls, move, progress) => {
     controls.target.copy(move.target).addScaledVector(move.pan, progress)
-    camera.position.copy(move.offset).applyAxisAngle(upAxis, move.turn * progress).add(controls.target)
+    if (move.from) {
+      const { radius, phi, theta } = move.from
+      camera.position.setFromSphericalCoords(radius, phi + move.tilt * progress, theta + move.turn * progress)
+    } else {
+      camera.position.copy(move.offset).applyAxisAngle(upAxis, move.turn * progress)
+    }
+    camera.position.add(controls.target)
     camera.lookAt(controls.target)
     controls.update()
     invalidate()
@@ -726,9 +739,16 @@ function useAnnotationFraming({ enabled, viewKey, ready, reducedMotion, camera, 
   useLayoutEffect(() => {
     const controls = controlsRef.current
     if (!enabled || !ready || !controls) return
-    if (!initialized.current) {
-      const home = computeCameraPose({ camera, controls, normalizedCameraView, targetRef })
+    // Reset has its own trigger. Ordinary re-renders and clip changes keep the live pose.
+    if (!initialized.current || (homeRequest && lastHome.current !== homeRequest)) {
+      const requested = homeRequest?.fit
+        ? fitObject(modelWorldBounds(targetRef.current), camera, normalizedCameraView)
+        : homeRequest ? normalizeCameraView(homeRequest.view) : normalizedCameraView
+      const home = computeCameraPose({ camera, controls, normalizedCameraView: requested, targetRef })
       if (!home) return
+      lastHome.current = homeRequest
+      flight.current = null
+      focused.current = ''
       controls.target.set(...home.target)
       camera.position.set(...home.position)
       camera.near = home.near
@@ -744,7 +764,7 @@ function useAnnotationFraming({ enabled, viewKey, ready, reducedMotion, camera, 
     flight.current = null
     if (!id) return
     const move = annotationShift(camera, controls, focusAnnotation)
-    if (!move || (!move.turn && move.pan.lengthSq() < 1e-12)) return
+    if (!move || (!move.turn && !move.tilt && move.pan.lengthSq() < 1e-12)) return
     if (reducedMotion) apply(controls, move, 1)
     else {
       flight.current = { ...move, start: performance.now(), duration: move.turn ? 480 : 300 }
@@ -772,7 +792,7 @@ function useAnnotationFraming({ enabled, viewKey, ready, reducedMotion, camera, 
 }
 
 function CameraController({
-  preserveAnnotationZoom = false, framed, reducedMotion, paused,
+  preserveAnnotationZoom = false, homeRequest, framed, reducedMotion, paused,
   appliedCameraView,
   focusAnnotation,
   controlsRef,
@@ -788,7 +808,7 @@ function CameraController({
   const appliedKeyRef = useRef('')
   const normalizedCameraView = useMemo(() => normalizeCameraView(appliedCameraView), [appliedCameraView])
 
-  useAnnotationFraming({ enabled: preserveAnnotationZoom, viewKey, ready: framed, reducedMotion, camera,
+  useAnnotationFraming({ enabled: preserveAnnotationZoom, homeRequest, viewKey, ready: framed, reducedMotion, camera,
     controlsRef, targetRef, normalizedCameraView, focusAnnotation, paused })
 
   useEffect(() => {
@@ -873,7 +893,7 @@ function CameraController({
 // over (detected via OrbitControls 'start'/'end'), and the resting pose re-
 // anchors from wherever the user left off — no fight, no twitch. A polar clamp
 // keeps the object from lying flat or flipping overhead.
-function StudioCameraMotion({ enabled, controlsRef, hasFocus, desiredPoseRef, poseVersionRef, paused = false }) {
+function StudioCameraMotion({ enabled, preserveRadius = false, controlsRef, hasFocus, desiredPoseRef, poseVersionRef, paused = false }) {
   const { camera, gl, invalidate } = useThree()
   const homeRef = useRef(null) // { theta, phi, radius, target: Vector3 }
   const turntableRef = useRef(0)
@@ -1011,6 +1031,8 @@ function StudioCameraMotion({ enabled, controlsRef, hasFocus, desiredPoseRef, po
     const damp = 1 - Math.pow(0.0009, Math.min(delta, 0.05))
     camera.position.lerp(desiredPos, damp)
     controls.target.lerp(home.target, damp)
+    // Lerp travels along a chord. Keep idle rotation on the same orbit as a pin jump.
+    if (preserveRadius) camera.position.sub(controls.target).setLength(home.radius).add(controls.target)
     camera.lookAt(controls.target)
     // update() re-derives OrbitControls' spherical from the (lerped) camera, so
     // internal state stays in sync and the next user drag never jumps. Mark the
@@ -1185,6 +1207,7 @@ function ModelCanvas({
   placementMode,
   editMode = false,
   cameraViewKey = 'default',
+  homeRequest = null,
   canvasDpr = undefined,
   preferLowPower = false,
   showAnnotationLabels = true,
@@ -1538,6 +1561,7 @@ function ModelCanvas({
             />
           </group>
             <CameraController
+              homeRequest={homeRequest}
               preserveAnnotationZoom={preserveAnnotationZoom}
               framed={framed}
               paused={viewerHelpOpen || suspendAmbientMotion}
@@ -1554,6 +1578,7 @@ function ModelCanvas({
               poseVersionRef={poseVersionRef}
             />
             <StudioCameraMotion
+              preserveRadius={preserveAnnotationZoom}
               enabled={ambientMotionActive && !(preserveAnnotationZoom && hasFocus)}
               controlsRef={orbitControlsRef}
               hasFocus={hasFocus}

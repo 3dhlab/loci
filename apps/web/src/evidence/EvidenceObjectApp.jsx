@@ -164,6 +164,7 @@ function buildEvidenceRequestKey(websiteObjectId, params) {
     normalizeQueryValue(params?.annotation),
     normalizeQueryValue(params?.video),
     normalizeQueryValue(params?.t),
+    normalizeQueryValue(params?.revision),
   ].join('::')
 }
 
@@ -188,11 +189,23 @@ function parseEvidenceRoute(pathname, search) {
   }
 
   const params = {
+    revision: import.meta.env.VITE_LOCAL_AUTHORING === '1' ? searchParams.get('preview') : null,
     clip: normalizeQueryValue(searchParams.get('clip')),
     annotation: normalizeQueryValue(searchParams.get('annotation')),
     annotationContext: normalizeQueryValue(searchParams.get('annotation_context')),
     video: normalizeQueryValue(searchParams.get('video')),
     t: parseTimestampValue(searchParams.get('t'))
+  }
+
+  if (params.revision !== null && (!/^[1-9]\d*$/.test(params.revision) || searchParams.getAll('preview').length !== 1)) {
+    return {
+      websiteObjectId, params, viewState,
+      requestKey: buildEvidenceRequestKey(websiteObjectId, params),
+      errorState: buildErrorState(null, {
+        kind: 'parse',
+        parseDetail: 'This local link includes an invalid preview revision.'
+      })
+    }
   }
 
   if (params.t === null) {
@@ -480,8 +493,10 @@ function buildCanonicalEvidenceMomentUrl({
 
   try {
     const nextUrl = new URL(basePath, window.location.origin)
+    const preview = import.meta.env.VITE_LOCAL_AUTHORING === '1' && nextUrl.searchParams.get('preview')
     nextUrl.search = ''
     nextUrl.hash = ''
+    if (preview) nextUrl.searchParams.set('preview', preview)
     const studioFlag = new URLSearchParams(window.location.search).get('studio')
     if (studioFlag) {
       nextUrl.searchParams.set('studio', studioFlag)
@@ -654,6 +669,7 @@ function annotationsToCanvas(annotations) {
     normal_y: annotation.normal_y ?? null,
     normal_z: annotation.normal_z ?? null,
     camera_json: annotation.camera || null,
+    savedView: annotation.use_authored_angle === true ? annotation.camera : null,
     related_clip_ids: Array.isArray(annotation.related_clip_ids) ? annotation.related_clip_ids : [],
     review_status: 'ACTIVE'
   }))
@@ -1167,7 +1183,11 @@ export default function EvidenceObjectApp() {
 
     try {
       const initial = await getPublicEvidencePage(route.websiteObjectId, route.params)
-      const payload = await withRecordings(initial, video => getPublicEvidencePage(route.websiteObjectId, { video }))
+      // Even an unversioned local link must load every recording from one prepared revision.
+      const revision = import.meta.env.VITE_LOCAL_AUTHORING === '1'
+        ? new URL(initial.canonical_url, window.location.origin).searchParams.get('preview')
+        : null
+      const payload = await withRecordings(initial, video => getPublicEvidencePage(route.websiteObjectId, { video, revision }))
       if (requestId !== pageRequest.current) return
       sourceChange.current = null
       keepCaptions.current = false
@@ -1195,7 +1215,7 @@ export default function EvidenceObjectApp() {
     } finally {
       if (requestId === pageRequest.current) setLoading(false)
     }
-  }, [handoff, route.errorState, route.params.annotation, route.params.clip, route.params.t, route.params.video, route.websiteObjectId, routeHasFocusedMoment, selectAnnotationWithCamera])
+  }, [handoff, route.errorState, route.params.revision, route.params.annotation, route.params.clip, route.params.t, route.params.video, route.websiteObjectId, routeHasFocusedMoment, selectAnnotationWithCamera])
 
   useEffect(() => {
     loadEvidencePage()
