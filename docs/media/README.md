@@ -6,7 +6,7 @@
 | Generated 3D Model editor | [33 seconds](demo-authoring/loci-demo-authoring.mp4?raw=1) | [Prepare an annotation](demo-authoring/transcript.md) | [WebVTT](demo-authoring/loci-demo-authoring.vtt) |
 | Private object authoring | [84 seconds](object-authoring/object-authoring.mp4?raw=1) | [Build an object and verify a preview](object-authoring/README.md) | [WebVTT](object-authoring/object-authoring.vtt) |
 
-Unlock Digital recorded all three tours in December 2026. The silent MP4 files use H.264 at 25 frames per second. Instructions and pointer highlights accompany the screen recordings. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) embeds the reader and annotation tours. The [private authoring guide](object-authoring/README.md) embeds the third tour.
+Unlock Digital recorded all three tours in December 2026. The 3D Humanities Lab edited the close-ups, pointer highlights and preview timing for clarity. The silent MP4 files use H.264 at 25 frames per second. Instructions and pointer highlights accompany the screen recordings. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) embeds the reader and annotation tours. The [private authoring guide](object-authoring/README.md) embeds the third tour.
 
 ## Research presentation
 

@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/c327a469-41aa-4177-bf1c-052e258a1a50
 | 00:26 | Wait for live 3D. Choose Place annotation and click the cube. |
 | 00:28 | Name the pin Upper edge. Rotate, set its angle, reset the view and preview the pin. |
 | 00:35 | Add The front face. Trim to 250–3900 ms and play the range. |
-| 00:43 | Add The far face. Choose the second recording and set 500–3750 ms. |
+| 00:43 | Add The far face. Choose Reverse sequence and set 500–3750 ms. |
 | 00:47 | Check permissions and pin placement. Run Check files and edits in Review. |
 | 00:51 | Save the draft. Version 1 opens with a two-clip annotation. |
 | 00:55 | Return to Review and prepare the private preview. Then open the reader. |

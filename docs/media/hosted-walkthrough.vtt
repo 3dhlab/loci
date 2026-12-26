@@ -24,11 +24,20 @@ Pin this passage to hold its text and citation.
 00:00:33.000 --> 00:00:37.000
 Use Transcript to see the surrounding timed lines.
 
-00:00:37.000 --> 00:00:44.000
-Choose Copy link. A selectable link is available if the browser blocks automatic copying.
+00:00:37.000 --> 00:00:41.600
+Choose Copy link. If the browser blocks copying, it selects the link for you.
 
-00:00:44.000 --> 00:00:55.000
-Choose Cite. Check the speaker, recording date and range, then select a style and copy the reference.
+00:00:41.600 --> 00:00:45.480
+Choose Cite. Check the speaker, recording date and passage times.
 
-00:00:55.000 --> 00:01:00.000
-Close the dialog and return to the object.
+00:00:45.480 --> 00:00:48.920
+Select Chicago. The citation changes from APA to Chicago style.
+
+00:00:48.920 --> 00:00:53.120
+Choose Copy citation.
+
+00:00:53.120 --> 00:00:55.960
+If copying is blocked, copy the highlighted text manually.
+
+00:00:55.960 --> 00:01:00.000
+Close the dialog to return to the same object and recording.

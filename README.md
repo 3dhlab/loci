@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/e1b5f267-0180-45db-8472-9802d00251b0
 
 [Download MP4](docs/media/hosted-walkthrough.mp4?raw=1) · [Reader guide](docs/media/hosted-walkthrough.md) · [Timed guide](docs/media/hosted-walkthrough.vtt)
 
-Recording and editing by **Unlock Digital**. The presentation and depicted research retain [separate permissions](docs/media/README.md).
+Original recording and editing by **Unlock Digital**, with citation highlights by the **3D Humanities Lab**. The presentation and depicted research retain [separate permissions](docs/media/README.md).
 
 ## Local demo walkthrough
 

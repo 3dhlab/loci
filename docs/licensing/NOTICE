@@ -5,7 +5,8 @@ Loci's first-party application code, documentation, original interface artwork, 
 
 Third-party components retain their own copyright and license terms. See docs/licensing/THIRD_PARTY_NOTICES.md and docs/licensing/PYTHON_THIRD_PARTY_NOTICES.md.
 
-Hosted research walkthrough recording and editing: Unlock Digital.
+Unlock Digital recorded and edited the original hosted research walkthrough.
+The 3D Humanities Lab added the citation close-up and pointer highlights.
 docs/media/hosted-walkthrough.mp4, docs/media/hosted-walkthrough.jpg and
 docs/media/hosted-walkthrough-preview.gif have separate presentation permissions
 and are excluded from the Apache 2.0 license. Inclusion grants no reuse license

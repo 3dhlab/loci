@@ -6,7 +6,7 @@ This silent example uses the real 3D Model editor with two generated recording e
 
 | Time | Action |
 | --- | --- |
-| 00:00–00:03 | Choose the cube in 3D Model. Name the front face and set the first range to 0–4000 milliseconds. |
+| 00:00–00:03 | Start with the generated cube in 3D Model. Name the front face and set the first range to 0–4000 ms. |
 | 00:03–00:06 | Choose Capture point on model and click the cube surface. |
 | 00:06–00:12 | Add the range. Enter a clip title, speaker and caption language. |
 | 00:12–00:16 | Open Exchange a draft and export a private JSON copy. |

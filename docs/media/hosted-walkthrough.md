@@ -14,9 +14,12 @@ The silent recording follows one annotation across two interpretations. The auth
 | 00:24–00:29 | Choose Next clip to hear Akin Ogundiran on the same detail. |
 | 00:29–00:33 | Pin this passage to hold its text and citation. |
 | 00:33–00:37 | Use Transcript to see the surrounding timed lines. |
-| 00:37–00:44 | Choose Copy link. A selectable link is available if the browser blocks automatic copying. |
-| 00:44–00:55 | Choose Cite. Check the speaker, recording date and range, then select a style and copy the reference. |
-| 00:55–01:00 | Close the dialog and return to the object. |
+| 00:37–00:42 | Choose **Copy link**. If the browser blocks copying, it selects the link for you. |
+| 00:42–00:45 | Choose **Cite**. Check the speaker, recording date and passage times. |
+| 00:45–00:49 | Select **Chicago**. The citation changes from APA to Chicago style. |
+| 00:49–00:53 | Choose **Copy citation**. |
+| 00:53–00:56 | If copying is blocked, copy the highlighted text manually with **Ctrl+C** or **⌘C**. |
+| 00:56–01:00 | Close the dialog to return to the same object and recording. |
 
 On a phone, use **Load 3D model** when prompted. A still is a preview. The model is ready when it responds to rotation and its annotations are available. During ordinary playback the passage advances with the clips. **Pin** holds one selection for comparison. **Unpin** resumes following the player.
 
