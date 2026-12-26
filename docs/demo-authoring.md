@@ -3,7 +3,7 @@
 [Watch the generated cube walkthrough](media/demo-authoring/loci-demo-authoring.mp4?raw=1)
 or read its [timed text description](media/demo-authoring/transcript.md).
 
-The stock demo starts with one recording. At 00:16 the walkthrough uses prepared, simulated API responses to show a second recording. To repeat that step locally, link a second recording to your object before importing the revised draft.
+The stock demo starts with one recording. At 00:11 the walkthrough uses prepared, simulated API responses to show a second recording. To repeat that step locally, link a second recording to your object before importing the revised draft.
 
 This source includes a signed-in visual console for selecting a video range,
 placing an annotation on a model, reviewing it, and making it visible to local
