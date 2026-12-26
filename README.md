@@ -39,7 +39,7 @@ Open [localhost:8080/public](http://localhost:8080/public), select **Demo cube**
 
 [Explore the research collection](https://loci.threedeezy.com/public). In this one-minute tour, follow a point on Horse Rider across two recordings and cite the passage you want.
 
-https://github.com/user-attachments/assets/e1b5f267-0180-45db-8472-9802d00251b0
+https://github.com/user-attachments/assets/3f20ec6d-4507-42e8-9a29-d03c897104a2
 
 [Download MP4](docs/media/hosted-walkthrough.mp4?raw=1) · [Reader guide](docs/media/hosted-walkthrough.md) · [Timed guide](docs/media/hosted-walkthrough.vtt)
 
@@ -49,7 +49,7 @@ Original recording and editing by **Unlock Digital**, with citation highlights b
 
 Place a point on the generated cube, review two recordings and check a draft exchanged with an agent. This 33-second console tour uses generated examples and simulated API responses.
 
-https://github.com/user-attachments/assets/30f54428-067e-47f9-a58f-d83a9d094233
+https://github.com/user-attachments/assets/1bdf15e5-b945-4f5d-8554-180be4b4e63c
 
 [Download MP4](docs/media/demo-authoring/loci-demo-authoring.mp4?raw=1) · [Editor guide](docs/demo-authoring.md) · [Timed guide](docs/media/demo-authoring/transcript.md) · [Credits](docs/media/demo-authoring/README.md)
 

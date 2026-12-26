@@ -4,7 +4,7 @@
 
 A two-clip annotation links one point on a cube to two independent recordings. Watch the color change from blue to violet as the credit changes. The example uses the standalone editor, a private PostgreSQL database and the local reader. All names and lines in the demonstration are fictional.
 
-https://github.com/user-attachments/assets/c327a469-41aa-4177-bf1c-052e258a1a50
+https://github.com/user-attachments/assets/3c1bb346-e4da-4c44-ab40-c013032a988a
 
 | Start | Action |
 | --- | --- |
