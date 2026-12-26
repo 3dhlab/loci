@@ -28,7 +28,7 @@ Open [localhost:8080/public](http://localhost:8080/public), select **Demo cube**
 
 [Build an object in the local editor or CLI](docs/object-authoring.md). Place a pin on a model, link clips from two recordings, and check each speaker’s transcript in the reader. The private workspace keeps a history of saved revisions.
 
-[Watch the 84-second walkthrough and follow the timed guide](docs/media/object-authoring/README.md) · [Download the MP4](docs/media/object-authoring/object-authoring.mp4?raw=1) · [Test backup and recovery](docs/object-authoring-recovery.md)
+[Watch the 61-second walkthrough and follow the timed guide](docs/media/object-authoring/README.md) · [Download the MP4](docs/media/object-authoring/object-authoring.mp4?raw=1) · [Test backup and recovery](docs/object-authoring-recovery.md)
 
 ## Documentation
 
@@ -37,9 +37,9 @@ Open [localhost:8080/public](http://localhost:8080/public), select **Demo cube**
 
 ## Hosted research instance
 
-[Explore the research collection](https://loci.threedeezy.com/public). In this one-minute tour, follow a point on Horse Rider across two recordings and cite the passage you want.
+[Explore the research collection](https://loci.threedeezy.com/public). In this 36-second tour, follow a point on Horse Rider across two recordings and cite the passage you want.
 
-https://github.com/user-attachments/assets/3f20ec6d-4507-42e8-9a29-d03c897104a2
+https://github.com/user-attachments/assets/921f09d8-65b9-4b6e-83f0-6fdc19e7aa2b
 
 [Download MP4](docs/media/hosted-walkthrough.mp4?raw=1) · [Reader guide](docs/media/hosted-walkthrough.md) · [Timed guide](docs/media/hosted-walkthrough.vtt)
 
@@ -47,9 +47,9 @@ Original recording and editing by **Unlock Digital**, with citation highlights b
 
 ## Local demo walkthrough
 
-Place a point on the generated cube, review two recordings and check a draft exchanged with an agent. This 33-second console tour uses generated examples and simulated API responses.
+Place a point on the generated cube, review two recordings and check a draft exchanged with an agent. This 23-second console tour uses generated examples and simulated API responses.
 
-https://github.com/user-attachments/assets/1bdf15e5-b945-4f5d-8554-180be4b4e63c
+https://github.com/user-attachments/assets/285262fa-96c2-48e5-ac24-c1fa68b0c046
 
 [Download MP4](docs/media/demo-authoring/loci-demo-authoring.mp4?raw=1) · [Editor guide](docs/demo-authoring.md) · [Timed guide](docs/media/demo-authoring/transcript.md) · [Credits](docs/media/demo-authoring/README.md)
 

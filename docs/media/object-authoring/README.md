@@ -1,32 +1,32 @@
 # Author a complete object
 
-[Download the 84-second MP4](object-authoring.mp4?raw=1) · [Timed descriptions](object-authoring.vtt) · [Still image](poster.jpg) · [Install the workspace](../../object-authoring.md)
+[Download the 61-second MP4](object-authoring.mp4?raw=1) · [Timed descriptions](object-authoring.vtt) · [Still image](poster.jpg) · [Install the workspace](../../object-authoring.md)
 
 A two-clip annotation links one point on a cube to two independent recordings. Watch the color change from blue to violet as the credit changes. The example uses the standalone editor, a private PostgreSQL database and the local reader. All names and lines in the demonstration are fictional.
 
-https://github.com/user-attachments/assets/3c1bb346-e4da-4c44-ab40-c013032a988a
+https://github.com/user-attachments/assets/82d30f8b-cb24-4101-b1d3-f9bbf843191b
 
 | Start | Action |
 | --- | --- |
 | 00:00 | Create Color study in the Teaching collection. Give it a stable ID and accession. |
 | 00:03 | Add the generated cube as a GLB, then choose a PNG cover. |
-| 00:08 | Add the forward color sequence. Enter its title, speaker credit and date. |
-| 00:13 | Import timed text, check the lines and mark the first recording reviewed. |
-| 00:16 | Add the reverse sequence and give it a separate credit. |
-| 00:20 | Check the second track against its own timeline. Confirm the review. |
-| 00:26 | Wait for live 3D. Choose Place annotation and click the cube. |
-| 00:28 | Name the pin Upper edge. Rotate, set its angle, reset the view and preview the pin. |
-| 00:35 | Add The front face. Trim to 250–3900 ms and play the range. |
-| 00:43 | Add The far face. Choose Reverse sequence and set 500–3750 ms. |
-| 00:47 | Check permissions and pin placement. Run Check files and edits in Review. |
-| 00:51 | Save the draft. Version 1 opens with a two-clip annotation. |
-| 00:55 | Return to Review and prepare the private preview. Then open the reader. |
-| 01:01 | Select Upper edge to play the blue sequence credited to Robin Example. |
-| 01:05 | Choose Next clip. The violet sequence, text and Sam Example credit appear together. |
-| 01:09 | Reopen the saved object. The pin and both clips remain editable. |
-| 01:13 | Use author read to export a new JSON file for the same object. |
-| 01:15 | Run author check on that file to validate the document. |
-| 01:18 | Run author plan against revision 1. There are no changes or issues. |
+| 00:06 | Add the forward color sequence. Enter its title, speaker credit and date. |
+| 00:09 | Import timed text, check the lines and mark the first recording reviewed. |
+| 00:12 | Add the reverse sequence and give it a separate credit. |
+| 00:15 | Check the second track against its own timeline. Confirm the review. |
+| 00:19 | Wait for live 3D. Choose Place annotation and click the cube. |
+| 00:20 | Name the pin Upper edge. Rotate, set its angle, reset the view and preview the pin. |
+| 00:26 | Add The front face. Trim to 250–3900 ms and play the range. |
+| 00:31 | Add The far face. Choose Reverse sequence and set 500–3750 ms. |
+| 00:34 | Check permissions and pin placement. Run Check files and edits in Review. |
+| 00:38 | Save the draft. Version 1 opens with a two-clip annotation. |
+| 00:40 | Return to Review and prepare the private preview. Then open the reader. |
+| 00:44 | Select Upper edge to play the blue sequence credited to Robin Example. |
+| 00:47 | Choose Next clip. The violet sequence, text and Sam Example credit appear together. |
+| 00:50 | Reopen the saved object. The pin and both clips remain editable. |
+| 00:52 | Use author read to export a new JSON file for the same object. |
+| 00:54 | Run author check on that file to validate the document. |
+| 00:56 | Run author plan against revision 1. There are no changes or issues. |
 
 ## Try it locally
 

@@ -1,58 +1,58 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.440
-Create Color study in the Teaching collection. Give it a stable ID and accession.
+00:00:00.000 --> 00:00:03.000
+Create Color study. Set a stable ID and collection.
 
-00:00:03.440 --> 00:00:07.800
-Add the generated cube as a GLB, then choose a PNG cover.
+00:00:03.000 --> 00:00:05.880
+Add the cube GLB and a PNG cover.
 
-00:00:07.800 --> 00:00:12.760
-Add the forward color sequence. Enter its title, speaker credit and date.
+00:00:05.880 --> 00:00:09.320
+Add the forward MP4, title, speaker and date.
 
-00:00:12.760 --> 00:00:16.200
-Import timed text, check the lines and mark the first recording reviewed.
+00:00:09.320 --> 00:00:11.840
+Import timed text. Review the recording.
 
-00:00:16.200 --> 00:00:20.160
-Add the reverse sequence and give it a separate credit.
+00:00:11.840 --> 00:00:14.960
+Add the reverse MP4 with its own credit.
 
-00:00:20.160 --> 00:00:26.120
-Check the second track against its own timeline. Confirm the review.
+00:00:14.960 --> 00:00:19.000
+Check the second track and confirm review.
 
-00:00:26.120 --> 00:00:28.160
-Wait for live 3D. Choose Place annotation and click the cube.
+00:00:19.000 --> 00:00:20.440
+Place a point on the live cube.
 
-00:00:28.160 --> 00:00:35.040
-Name the pin Upper edge. Rotate, set its angle, reset the view and preview the pin.
+00:00:20.440 --> 00:00:25.960
+Name it Upper edge. Rotate, set the angle, reset and preview.
 
-00:00:35.040 --> 00:00:42.920
-Add The front face. Trim to 250–3900 ms and play the range.
+00:00:25.960 --> 00:00:30.680
+Add The front face. Set 250–3900 ms and play the range.
 
-00:00:42.920 --> 00:00:46.960
-Add The far face. Choose Reverse sequence and set 500–3750 ms.
+00:00:30.680 --> 00:00:33.880
+Add The far face. Select Reverse sequence and set 500–3750 ms.
 
-00:00:46.960 --> 00:00:50.920
-Check permissions and pin placement. Run Check files and edits in Review.
+00:00:33.880 --> 00:00:37.640
+Check permissions and placement. Run Check files and edits.
 
-00:00:50.920 --> 00:00:55.400
-Save the draft. Version 1 opens with a two-clip annotation.
+00:00:37.640 --> 00:00:40.160
+Save the draft. Revision 1 has two clips.
 
-00:00:55.400 --> 00:01:00.800
-Return to Review and prepare the private preview. Then open the reader.
+00:00:40.160 --> 00:00:43.680
+Open Review. Prepare the preview and open the reader.
 
-00:01:00.800 --> 00:01:05.320
-Select Upper edge to play the blue sequence credited to Robin Example.
+00:00:43.680 --> 00:00:46.520
+Select Upper edge. Blue credits Robin Example.
 
-00:01:05.320 --> 00:01:09.280
-Choose Next clip. The violet sequence, text and Sam Example credit appear together.
+00:00:46.520 --> 00:00:49.680
+Next clip shows violet and credits Sam Example.
 
-00:01:09.280 --> 00:01:13.200
-Reopen the saved object. The pin and both clips remain editable.
+00:00:49.680 --> 00:00:52.440
+Reopen the object to confirm both clips are editable.
 
-00:01:13.200 --> 00:01:15.200
-Use author read to export a new JSON file for the same object.
+00:00:52.440 --> 00:00:54.240
+Export JSON with author read.
 
-00:01:15.200 --> 00:01:18.400
-Run author check on that file to validate the document.
+00:00:54.240 --> 00:00:56.480
+Validate it with author check.
 
-00:01:18.400 --> 00:01:24.000
-Run author plan against revision 1. There are no changes or issues.
+00:00:56.480 --> 00:01:01.000
+Run author plan for revision 1. No changes or issues.

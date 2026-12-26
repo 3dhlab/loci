@@ -1,31 +1,31 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.000
-Start with the generated cube in 3D Model. Name the front face and set the first range to 0–4000 ms.
+00:00:00.000 --> 00:00:02.600
+Name the cube face. Set 0–4000 ms.
 
-00:00:03.000 --> 00:00:06.000
-Choose Capture point on model and click the cube surface.
+00:00:02.600 --> 00:00:04.920
+Choose Capture point on model. Click the cube.
 
-00:00:06.000 --> 00:00:12.000
-Add the range. Enter a clip title, speaker and caption language.
+00:00:04.920 --> 00:00:08.760
+Add the range, title, speaker and caption language.
 
-00:00:12.000 --> 00:00:16.000
-Open Exchange a draft and export a private JSON copy.
+00:00:08.760 --> 00:00:11.040
+Open Exchange a draft. Export the JSON.
 
-00:00:16.000 --> 00:00:18.000
-Paste the checked draft. The second source uses prepared, simulated responses. The stock demo starts with one recording.
+00:00:11.040 --> 00:00:12.600
+Paste the revised two-clip draft.
 
-00:00:18.000 --> 00:00:21.000
-Check the draft against the loaded model and recordings. Review both speakers in order.
+00:00:12.600 --> 00:00:14.680
+Check both speakers and clip order.
 
-00:00:21.000 --> 00:00:25.000
-Load the revision as a new annotation.
+00:00:14.680 --> 00:00:16.560
+Load as a new annotation.
 
-00:00:25.000 --> 00:00:27.000
-Trim the second clip to end at 7850 milliseconds.
+00:00:16.560 --> 00:00:18.600
+Trim the second clip to 7850 ms.
 
-00:00:27.000 --> 00:00:30.000
-Create the annotation in the simulated private workspace.
+00:00:18.600 --> 00:00:20.800
+Create the private annotation.
 
-00:00:30.000 --> 00:00:33.000
-Inspect the saved sequence and its two recording labels.
+00:00:20.800 --> 00:00:23.000
+Compare the two recording labels.

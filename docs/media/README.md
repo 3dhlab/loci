@@ -2,11 +2,11 @@
 
 | Tour | Video | Instructions | Description track |
 | --- | --- | --- | --- |
-| Published research reader | [60 seconds](hosted-walkthrough.mp4?raw=1) | [Browse, compare and cite](hosted-walkthrough.md) | [WebVTT](hosted-walkthrough.vtt) |
-| Generated 3D Model editor | [33 seconds](demo-authoring/loci-demo-authoring.mp4?raw=1) | [Prepare an annotation](demo-authoring/transcript.md) | [WebVTT](demo-authoring/loci-demo-authoring.vtt) |
-| Private object authoring | [84 seconds](object-authoring/object-authoring.mp4?raw=1) | [Build an object and verify a preview](object-authoring/README.md) | [WebVTT](object-authoring/object-authoring.vtt) |
+| Published research reader | [36 seconds](hosted-walkthrough.mp4?raw=1) | [Browse, compare and cite](hosted-walkthrough.md) | [WebVTT](hosted-walkthrough.vtt) |
+| Generated 3D Model editor | [23 seconds](demo-authoring/loci-demo-authoring.mp4?raw=1) | [Prepare an annotation](demo-authoring/transcript.md) | [WebVTT](demo-authoring/loci-demo-authoring.vtt) |
+| Private object authoring | [61 seconds](object-authoring/object-authoring.mp4?raw=1) | [Build an object and verify a preview](object-authoring/README.md) | [WebVTT](object-authoring/object-authoring.vtt) |
 
-Unlock Digital recorded all three tours in December 2026. The 3D Humanities Lab added an animated arrow to guide viewers through the recorded actions and edited the close-ups, instructions and timing. The silent MP4 files use H.264 at 25 frames per second. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) embeds the reader and annotation tours. The [private authoring guide](object-authoring/README.md) embeds the third tour.
+Unlock Digital recorded all three tours in December 2026. The 3D Humanities Lab added an animated arrow to guide viewers through the recorded actions and edited the close-ups, instructions and timing. The tours shorten waits between actions, including loading and processing time. The silent MP4 files use H.264 at 25 frames per second. The GIFs show excerpts. The poster images provide still alternatives. The [repository homepage](../../README.md) embeds the reader and annotation tours. The [private authoring guide](object-authoring/README.md) embeds the third tour.
 
 ## Research presentation
 

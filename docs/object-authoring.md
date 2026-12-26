@@ -2,7 +2,7 @@
 
 The editor and command line use the same versioned Loci document, source library, checks and revision store. A single object can have multiple recordings. Each annotation has an ordered list of clips and a point on the GLB. Each clip uses the timebase of its own recording. The reader uses the familiar evidence interface.
 
-[Watch the 84-second tour](media/object-authoring/README.md) · [Verify backup and recovery](object-authoring-recovery.md)
+[Watch the 61-second tour](media/object-authoring/README.md) · [Verify backup and recovery](object-authoring-recovery.md)
 
 ## Local setup
 
